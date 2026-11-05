@@ -25,7 +25,7 @@ For OpenAPI integrations, select only the scopes required by the endpoints your 
 | `trade:read` | Fills and execution history. |
 | `ledger:read` | Ledger entries, including fees, rebates, funding, trades, and internal movements. |
 | `funding:read` | Read-only CEX deposit and withdrawal history. This does not authorize withdrawals. |
-| `marketdata:read` | Quotes and bounded OHLCV from a CEX already connected by the current user. |
+| `marketdata:read` | Market definitions, classifications, precision/limits, quotes and bounded OHLCV from a CEX already connected by the current user. |
 | `activity:write` | Start a bounded Plus or Pro activity-history import. The corresponding activity read scope is also required. |
 | `trade:write` | Protected order placement, cancellation, bulk cancellation, and native amendment. |
 | `transfer:write` | Protected internal transfers between account partitions in the same CEX. |

@@ -70,7 +70,8 @@
               "api-reference/overview",
               "api-reference/authentication-and-scopes",
               "guides/create-api-key",
-              "api-reference/api-conventions"
+              "api-reference/api-conventions",
+              "api-reference/market-data"
             ]
           },
           {
