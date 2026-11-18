@@ -10,6 +10,8 @@
   as current capabilities.
 - Keep this repository self-contained. Documentation, validation, and builds must
   not read files from local sibling repositories.
+- Describe public behavior using Portfobit API terminology. Keep underlying
+  exchange-library and dependency names out of public content.
 
 ## Product And API Rules
 

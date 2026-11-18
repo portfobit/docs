@@ -1,13 +1,13 @@
 ---
 title: Market data
-description: Discover connected exchange markets and query raw quotes or bounded candles.
+description: Discover connected exchange markets and query quotes, candles, or perpetual funding rates.
 ---
 
 All market-data operations require `marketdata:read` and use your connected exchanges. They are available on Free, Plus and Pro subject to connected-resource eligibility.
 
 ## Discover a market
 
-Use `GET /market-data/markets` or MCP `list_markets` to discover CCXT unified symbols, market classifications, precision and limits. Specify a connected `venue`; a market lookup does not read your balances or positions.
+Use `GET /market-data/markets` or MCP `list_markets` to discover unified symbols, market classifications, precision and limits. Specify a connected `venue`; a market lookup does not read your balances or positions.
 
 ```bash
 curl 'https://api.portfobit.com/api/v1/market-data/markets?venue=bybit&type=swap&base=BTC&settle=USDT&linear=true&limit=50' \
@@ -42,7 +42,7 @@ Read precision together with `precision_mode`:
 | `significant_digits` | Significant-digit precision, represented as a string. |
 | `null` | Unknown mode; do not guess how to apply the precision values. |
 
-CCXT can return negative integer precision values in applicable modes. Precision is separate from minimum and maximum order limits. In particular, `limits.amount.min` is not a quantity step. Known zero is `"0"`; unknown bounds and inapplicable fields are null, and a null maximum does not mean unlimited.
+Precision values can be negative integers in applicable modes. Precision is separate from minimum and maximum order limits. In particular, `limits.amount.min` is not a quantity step. Known zero is `"0"`; unknown bounds and inapplicable fields are null, and a null maximum does not mean unlimited.
 
 ## Query prices and candles
 
@@ -51,3 +51,9 @@ After choosing a unified symbol, call MCP `get_market_quote` / `list_market_cand
 These raw venue quotes/candles are separate from Portfobit's internal portfolio valuation prices. Source, timestamp and currency must be comparable before using one to check the other.
 
 See the generated REST reference for all request parameters, response fields and errors. Market discovery itself requires no confirmation, trading OTP or idempotency key. Any subsequent protected trade still requires its own explicit authorization and server checks.
+
+## Query perpetual funding rates
+
+Use MCP `get_market_funding_rate` or `GET /market-data/funding-rate` for a current rate and the exchange's settlement times. Use `list_market_funding_rate_history` or `GET /market-data/funding-rate-history` for one page of historical rates. Both require a unified perpetual symbol such as `BTC/USDT:USDT`. Supply `venue` to select a specific connected exchange. The response reports the actual `source_venue`.
+
+The history query accepts optional `from`, `to`, and `limit`. When supplied, the start is inclusive and the end is exclusive. Omitted values follow the selected exchange's defaults. Rates are decimal ratios, so `"0.0001"` means 0.01%. The account ledger records funding fees actually paid or received.
