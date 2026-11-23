@@ -163,11 +163,23 @@ paths:
     get:
       tags: [Accounts]
       summary: Get account equity and risk summary
-      description: Requires `account:read`. Risk-derived fields are grouped under `risk`.
+      description: Requires `account:read`. Account summaries support fiat target currencies only. USD is the default and currently the only supported currency. Omit `currency` or pass `USD`. Other currencies return HTTP 400 with code `unsupported_currency` and a message explaining that only USD is supported. Risk-derived fields are grouped under `risk`.
       operationId: getAccountSummary
-      parameters: [{ $ref: '#/components/parameters/AccountId' }]
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - name: currency
+          in: query
+          required: false
+          description: >-
+            Target fiat currency, defaulting to `USD`. Currently only `USD` is supported.
+            Empty or whitespace-only input defaults to `USD`. Input is trimmed and normalized to uppercase.
+          schema:
+            type: string
+            enum: [USD]
+            default: USD
       responses:
         '200': { $ref: '#/components/responses/AccountSummaryResponse' }
+        '400': { $ref: '#/components/responses/ErrorResponse' }
         default: { $ref: '#/components/responses/ErrorResponse' }
   /accounts/{account_id}/positions:
     get:
