@@ -2876,10 +2876,10 @@ components:
                 description: Balance location. The same asset can appear in multiple rows, one per location. `funding` covers Binance Funding Wallet and OKX Funding Account.
               free:
                 type: string
-                description: Immediately available amount for `trading`; zero for non-trading locations.
+                description: Available asset amount in this balance location.
               used:
                 type: string
-                description: Frozen or committed amount for `trading`; equal to `total` for non-trading locations.
+                description: Used asset amount in this balance location.
               total:
                 type: string
               debt:
