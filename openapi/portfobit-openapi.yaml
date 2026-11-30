@@ -19,6 +19,7 @@ tags:
   - name: Valuation
   - name: Activity
   - name: Trading
+  - name: Audit
   - name: Market data
   - name: Support
 paths:
@@ -406,6 +407,32 @@ paths:
         '422': { $ref: '#/components/responses/OrderAmendUnsupportedResponse' }
         '429': { $ref: '#/components/responses/ActionRateLimitedResponse' }
         default: { $ref: '#/components/responses/ErrorResponse' }
+  /audit/security-events:
+    get:
+      tags: [Audit]
+      summary: List security audit events
+      description: Requires `audit:read`. Returns the authenticated user's visible sign-in, session, security settings, and OAuth authorization events, newest first. Available on Free, Plus, and Pro.
+      operationId: listSecurityAuditEvents
+      parameters: [{ $ref: '#/components/parameters/CursorLimit' }, { $ref: '#/components/parameters/AuditCursor' }]
+      responses:
+        '200': { $ref: '#/components/responses/SecurityAuditEventsResponse' }
+        '400': { $ref: '#/components/responses/AuditQueryInvalidResponse' }
+        '401': { $ref: '#/components/responses/ErrorResponse' }
+        '403': { $ref: '#/components/responses/AuditScopeRequiredResponse' }
+        default: { $ref: '#/components/responses/ErrorResponse' }
+  /audit/protected-action-events:
+    get:
+      tags: [Audit]
+      summary: List protected action audit events
+      description: Requires `audit:read`. Returns the authenticated user's single protected actions and complete batches, newest first. Each single action or entire batch counts as one page item. Available on Free, Plus, and Pro.
+      operationId: listProtectedActionAuditEvents
+      parameters: [{ $ref: '#/components/parameters/CursorLimit' }, { $ref: '#/components/parameters/AuditCursor' }]
+      responses:
+        '200': { $ref: '#/components/responses/ProtectedActionAuditEventsResponse' }
+        '400': { $ref: '#/components/responses/AuditQueryInvalidResponse' }
+        '401': { $ref: '#/components/responses/ErrorResponse' }
+        '403': { $ref: '#/components/responses/AuditScopeRequiredResponse' }
+        default: { $ref: '#/components/responses/ErrorResponse' }
   /order-history:
     get:
       tags: [Activity]
@@ -741,6 +768,11 @@ components:
     Offset: { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
     CursorLimit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
     Cursor: { name: cursor, in: query, schema: { type: string }, description: Cursor returned as `next_cursor` by a prior page. }
+    AuditCursor:
+      name: cursor
+      in: query
+      schema: { type: string, minLength: 1 }
+      description: Use `meta.next_cursor` from a prior page with the same user, endpoint, and limit. Omit for a new browsing window.
     IncludeDeprecated: { name: include_deprecated, in: query, schema: { type: boolean, default: false } }
     ConnectorStatus: { name: status, in: query, schema: { type: string, enum: [available, coming_soon, disabled, all], default: available } }
     AccountStatus: { name: status, in: query, schema: { type: string, enum: [active, syncing, error, expired, disabled] } }
@@ -848,6 +880,93 @@ components:
       required: true
       content: { application/json: { schema: { type: object, required: [problem], properties: { problem: { type: string }, full_name: { type: string }, email: { type: string, format: email, description: Required for anonymous requests. }, phone_number: { type: string } }, additionalProperties: false } } }
   schemas:
+    AuditPageMeta:
+      allOf:
+        - $ref: '#/components/schemas/Meta'
+        - type: object
+          required: [limit, next_cursor, has_next]
+          properties:
+            limit: { type: integer, minimum: 1, maximum: 100 }
+            next_cursor: { type: [string, 'null'] }
+            has_next: { type: boolean }
+    SecurityAuditEvent:
+      type: object
+      additionalProperties: false
+      required: [id, time, event_type, summary, actor, result]
+      properties:
+        id: { type: string }
+        time: { type: string, format: date-time }
+        event_type: { type: string, description: Stable event code. Clients should accept newly added event codes. }
+        summary: { type: string }
+        actor: { type: object, additionalProperties: false, required: [type], properties: { type: { type: string } } }
+        result: { type: string }
+    ProtectedAuditEntry:
+      type: object
+      required: [id, time, actor]
+      properties:
+        id: { type: string, description: Action audit ID for a single action or batch audit ID for a batch. }
+        time: { type: string, format: date-time }
+        actor: { type: object, additionalProperties: false, required: [type], properties: { type: { type: string, enum: [open_api_key, mcp_oauth] } } }
+    ProtectedAuditAction:
+      type: object
+      required: [action_type, status, account, summary, provider_reference_id, failure_code, failure_message, stop_reason]
+      properties:
+        action_type: { type: string, enum: [order_create, order_cancel, order_cancel_all, order_amend, internal_transfer] }
+        status: { type: string, enum: [pending, running, succeeded, failed, rejected, unknown, not_executed] }
+        account:
+          type: [object, 'null']
+          additionalProperties: false
+          required: [id, name, venue]
+          properties: { id: { type: string }, name: { type: string }, venue: { type: string } }
+        summary:
+          type: [object, 'null']
+          additionalProperties: false
+          properties:
+            symbol: { type: string }
+            asset: { type: string }
+            side: { type: string }
+            type: { type: string }
+            amount: { type: string, description: Decimal string. }
+            price: { type: string, description: Decimal string. }
+            from_account_type: { type: string }
+            to_account_type: { type: string }
+            venue_order_id: { type: string }
+            scope: { type: string }
+            reduce_only: { type: boolean }
+        provider_reference_id: { type: [string, 'null'] }
+        failure_code: { type: [string, 'null'] }
+        failure_message: { type: [string, 'null'] }
+        stop_reason: { type: [string, 'null'] }
+    ProtectedAuditSingle:
+      allOf:
+        - $ref: '#/components/schemas/ProtectedAuditEntry'
+        - $ref: '#/components/schemas/ProtectedAuditAction'
+        - type: object
+          required: [kind]
+          properties: { kind: { type: string, const: single } }
+    ProtectedAuditBatch:
+      allOf:
+        - $ref: '#/components/schemas/ProtectedAuditEntry'
+        - type: object
+          required: [kind, batch_size, result_counts, items]
+          properties:
+            kind: { type: string, const: batch }
+            batch_size: { type: integer, minimum: 1, maximum: 5 }
+            result_counts:
+              type: object
+              description: Counts by action status. Counts are positive and their sum equals batch_size.
+              additionalProperties: { type: integer, minimum: 1 }
+            items:
+              type: array
+              minItems: 1
+              maxItems: 5
+              description: All actions in the batch in original request order.
+              items:
+                allOf:
+                  - $ref: '#/components/schemas/ProtectedAuditAction'
+                  - type: object
+                    required: [id, position]
+                    properties: { id: { type: string }, position: { type: integer, minimum: 1, maximum: 5 } }
     Meta:
       type: object
       required: [request_id, generated_at]
@@ -6195,6 +6314,39 @@ components:
           request_id: req_01J2K8B7QW
           generated_at: '2026-08-07T08:00:01Z'
   responses:
+    AuditQueryInvalidResponse:
+      description: Invalid audit limit or cursor (`invalid_request`).
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+    AuditScopeRequiredResponse:
+      description: The key lacks audit:read (`insufficient_scope`).
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+    SecurityAuditEventsResponse:
+      description: Security audit page.
+      headers: { Cache-Control: { schema: { type: string, const: no-store } } }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, meta]
+            properties:
+              data: { type: array, items: { $ref: '#/components/schemas/SecurityAuditEvent' } }
+              meta: { $ref: '#/components/schemas/AuditPageMeta' }
+    ProtectedActionAuditEventsResponse:
+      description: Protected action audit page containing single actions and complete batches.
+      headers: { Cache-Control: { schema: { type: string, const: no-store } } }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, meta]
+            properties:
+              data:
+                type: array
+                items:
+                  oneOf:
+                    - $ref: '#/components/schemas/ProtectedAuditSingle'
+                    - $ref: '#/components/schemas/ProtectedAuditBatch'
+              meta: { $ref: '#/components/schemas/AuditPageMeta' }
     ErrorResponse: { description: Error response, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
     InvalidConnectorIdResponse:
       description: The connector ID is malformed.

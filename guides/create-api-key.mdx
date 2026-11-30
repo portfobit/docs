@@ -19,6 +19,7 @@ Interactive MCP clients such as Codex and Claude Code use OAuth and do not need 
 | `account:write` | Create account connections, replace Account tags, and start account syncs. Account name changes and account deletion stay in Portfobit Web. |
 | `portfolio:read` | Read portfolio definitions and portfolio aggregations. |
 | `portfolio:write` | Create, update, delete, and manage portfolio membership. |
+| `audit:read` | Read your security audit events and protected action audit history. |
 | `order:read` | Read live open orders and terminal order history. |
 | `trade:read` | Read fills and execution history. |
 | `ledger:read` | Read ledger entries, including fees, rebates, funding, and internal movements. |
@@ -32,7 +33,7 @@ Interactive MCP clients such as Codex and Claude Code use OAuth and do not need 
 
 New keys enable the nine core/read scopes by default: `account:read`, `account:write`, `portfolio:read`, `portfolio:write`, `order:read`, `trade:read`, `ledger:read`, `funding:read`, and `marketdata:read`.
 
-Keep all three write scopes disabled unless they are needed. `activity:write` also requires Plus or Pro and the matching activity read scope. `trade:write` and `transfer:write` alone are not enough to execute anything: each protected action also requires an explicit confirmation, current trading OTP, `Idempotency-Key`, supported CEX provider permission, subscription entitlement, and a passing risk check.
+Enable `audit:read` and the optional write scopes only when the integration needs them. `activity:write` also requires Plus or Pro and the matching activity read scope. `trade:write` and `transfer:write` alone are not enough to execute anything: each protected action also requires an explicit confirmation, current trading OTP, `Idempotency-Key`, supported CEX provider permission, subscription entitlement, and a passing risk check.
 
 For a direct OpenAPI integration, choose only the scopes required by the endpoints it calls. See [Authentication and scopes](/api-reference/authentication-and-scopes) for the endpoint-level model.
 

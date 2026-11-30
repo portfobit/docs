@@ -6,7 +6,7 @@ description: Install the Portfobit plugin or connect the MCP server to your AI a
 Agents connect through Portfobit's remote Model Context Protocol (MCP) server and browser OAuth. The Grok Bot and Muse guides take the agent through installation, website sign-in, OAuth and the first exchange account connection.
 
 <Note>
-During OAuth authorization, review the available permissions and choose the access you want to grant. The optional `activity:write`, `trade:write`, and `transfer:write` scopes are off by default; enable them only when needed. `activity:write` starts bounded history imports; `trade:write` and `transfer:write` authorize protected actions subject to additional safeguards. Direct OpenAPI integrations should use only the scopes their endpoints require.
+During OAuth authorization, review the available permissions and choose the access you want to grant. The optional `audit:read`, `activity:write`, `trade:write`, and `transfer:write` scopes are off by default. `audit:read` lets an agent read your security audit events and protected action audit history. `activity:write` starts bounded history imports. `trade:write` and `transfer:write` authorize protected actions subject to additional safeguards. Direct OpenAPI integrations should use only the scopes their endpoints require.
 </Note>
 
 ## Choose a setup method

@@ -21,6 +21,7 @@ For OpenAPI integrations, select only the scopes required by the endpoints your 
 | `account:write` | Account connections, Account tag replacement, and manual synchronization. Account name changes and deletion remain Web-only safety flows. |
 | `portfolio:read` | Portfolio definitions, aggregation reads, and valuation history. |
 | `portfolio:write` | Portfolio creation, updates, deletion, and membership. |
+| `audit:read` | Security audit events and protected action audit history. |
 | `order:read` | Current open orders and local terminal order history. |
 | `trade:read` | Fills and execution history. |
 | `ledger:read` | Ledger entries, including fees, rebates, funding, trades, and internal movements. |
@@ -30,7 +31,7 @@ For OpenAPI integrations, select only the scopes required by the endpoints your 
 | `trade:write` | Protected order placement, cancellation, bulk cancellation, and native amendment. |
 | `transfer:write` | Protected internal transfers between account partitions in the same CEX. |
 
-New keys enable the nine core/read scopes by default. `activity:write`, `trade:write`, and `transfer:write` are off by default and must be selected deliberately. There is no `withdrawal:*` or `funding:write` scope.
+New keys enable the nine core/read scopes by default. `audit:read`, `activity:write`, `trade:write`, and `transfer:write` are off by default and must be selected deliberately. There is no `withdrawal:*` or `funding:write` scope.
 
 `activity:write` can only request a bounded provider-history import; it cannot place orders or move assets. Protected actions authorized by `trade:write` or `transfer:write` additionally require explicit confirmation, a current trading OTP, an `Idempotency-Key`, provider permission, subscription entitlement, and server-side risk checks.
 
