@@ -1510,8 +1510,14 @@ components:
                   type: string
                 required_plan:
                   type: string
+                  description: Subscription requirement. `Plus+` means an active subscription on the Plus plan or higher.
+                  example: "Plus+"
                 current_plan:
                   type: string
+                reason:
+                  type: string
+                  description: Set to `plus_expired` when a Plus subscription has expired and the account has returned to Free.
+                  example: plus_expired
         meta:
           type: object
           required:
@@ -1526,11 +1532,12 @@ components:
       example:
         error:
           code: plan_required
-          message: This operation requires an active Plus or Pro subscription.
+          message: This operation requires an active subscription on the Plus plan or higher.
           details:
             feature: activity_history
-            required_plan: Plus
+            required_plan: "Plus+"
             current_plan: Free
+            reason: plus_expired
         meta:
           request_id: req_01J2K8B7QW
           generated_at: '2026-08-08T08:00:00Z'
@@ -1584,13 +1591,13 @@ components:
       example:
         error:
           code: resource_plan_limited
-          message: This portfolio is retained but unavailable on the Free plan.
+          message: This resource is unavailable under the current Free plan. Restore Plus to continue.
           details:
             resource_type: portfolio
             resource_id: pf_01J2K7M9N3
             current_plan: Free
             limit: 3
-            upgrade_path: Plus
+            upgrade_path: /dashboard/marketing
         meta:
           request_id: req_01J2K8B7QW
           generated_at: '2026-08-08T08:00:00Z'
