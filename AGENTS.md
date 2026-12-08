@@ -10,8 +10,10 @@
   as current capabilities.
 - Keep this repository self-contained. Documentation, validation, and builds must
   not read files from local sibling repositories.
-- Describe public behavior using Portfobit API terminology. Keep underlying
-  exchange-library and dependency names out of public content.
+- Describe public behavior using Portfobit API terminology. Published MCP tool
+  names, scopes, and groups that contain CCXT (such as `ccxt_` tools,
+  `ccxt:read`, and CCXT unified structures) may be named; keep other dependency
+  names out of public content.
 
 ## Product And API Rules
 

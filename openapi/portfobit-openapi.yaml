@@ -683,60 +683,6 @@ paths:
         '412': { $ref: '#/components/responses/MarketCandlesUnsupportedResponse' }
         '429': { $ref: '#/components/responses/MarketRateLimitedResponse' }
         '503': { $ref: '#/components/responses/MarketDataUnavailableResponse' }
-  /market-data/funding-rate:
-    get:
-      tags: [Market data]
-      summary: Get a perpetual contract's current funding rate
-      description: Requires `marketdata:read`. Queries one perpetual contract on one of the user's connected exchanges through Portfobit. The response includes the actual source and any settlement times provided by the exchange.
-      operationId: getMarketFundingRate
-      parameters: [{ $ref: '#/components/parameters/MarketFundingSymbol' }, { $ref: '#/components/parameters/MarketVenue' }]
-      responses:
-        '200':
-          description: Current market funding rate.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/MarketFundingRateEnvelope' }
-        '400': { $ref: '#/components/responses/InvalidMarketFundingRateQueryResponse' }
-        '401': { $ref: '#/components/responses/AuthenticationRequiredResponse' }
-        '403': { $ref: '#/components/responses/MarketCatalogForbiddenResponse' }
-        '404': { $ref: '#/components/responses/MarketVenueUnavailableResponse' }
-        '412': { $ref: '#/components/responses/MarketFundingRateUnsupportedResponse' }
-        '429': { $ref: '#/components/responses/MarketRateLimitedResponse' }
-        '503': { $ref: '#/components/responses/MarketDataUnavailableResponse' }
-  /market-data/funding-rate-history:
-    get:
-      tags: [Market data]
-      summary: List a perpetual contract's historical funding rates
-      description: Requires `marketdata:read`. Returns one page of exchange records, filtered by the supplied time bounds. Omitted parameters follow the selected exchange's defaults. If both bounds are supplied, `from` must precede `to`.
-      operationId: listMarketFundingRateHistory
-      parameters:
-        - { $ref: '#/components/parameters/MarketFundingSymbol' }
-        - { $ref: '#/components/parameters/MarketVenue' }
-        - name: from
-          in: query
-          description: Inclusive settlement time.
-          schema: { type: string, format: date-time }
-        - name: to
-          in: query
-          description: Exclusive settlement time.
-          schema: { type: string, format: date-time }
-        - name: limit
-          in: query
-          description: Single-page size requested from the exchange. The upstream exchange may impose its own limit.
-          schema: { type: integer, format: int64, minimum: 1 }
-      responses:
-        '200':
-          description: Funding rate records from one upstream page, in the order returned by the exchange.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/MarketFundingRateHistoryEnvelope' }
-        '400': { $ref: '#/components/responses/InvalidMarketFundingRateQueryResponse' }
-        '401': { $ref: '#/components/responses/AuthenticationRequiredResponse' }
-        '403': { $ref: '#/components/responses/MarketCatalogForbiddenResponse' }
-        '404': { $ref: '#/components/responses/MarketVenueUnavailableResponse' }
-        '412': { $ref: '#/components/responses/MarketFundingRateUnsupportedResponse' }
-        '429': { $ref: '#/components/responses/MarketRateLimitedResponse' }
-        '503': { $ref: '#/components/responses/MarketDataUnavailableResponse' }
   /support/problems:
     post:
       tags: [Support]
@@ -810,12 +756,6 @@ components:
       in: query
       schema: { type: string }
       description: Optional connected CEX venue. When supplied, it is a strict source constraint; when omitted, one healthy connected venue is selected.
-    MarketFundingSymbol:
-      name: symbol
-      in: query
-      required: true
-      schema: { type: string }
-      description: Unified perpetual contract symbol, for example `BTC/USDT:USDT`.
     MarketFrom:
       name: from
       in: query
@@ -6098,54 +6038,6 @@ components:
         meta:
           request_id: req_01J2K8B7QW
           generated_at: '2026-08-07T08:00:01Z'
-    MarketFundingRateEnvelope:
-      type: object
-      required: [data, meta]
-      properties:
-        data:
-          allOf:
-            - { $ref: '#/components/schemas/MarketFundingRateSource' }
-            - type: object
-              required: [funding_rate, funding_time, next_funding_time, interval]
-              properties:
-                funding_rate: { type: [string, 'null'], description: 'Decimal ratio. "0.0001" means 0.01%.' }
-                funding_time: { type: [string, 'null'], format: date-time }
-                next_funding_time: { type: [string, 'null'], format: date-time }
-                interval: { type: [string, 'null'], example: '8h' }
-        meta: { $ref: '#/components/schemas/MarketFundingRateMeta' }
-    MarketFundingRateHistoryEnvelope:
-      type: object
-      required: [data, meta]
-      properties:
-        data:
-          allOf:
-            - { $ref: '#/components/schemas/MarketFundingRateSource' }
-            - type: object
-              required: [funding_rates]
-              properties:
-                funding_rates:
-                  type: array
-                  items:
-                    type: object
-                    required: [funding_time, funding_rate]
-                    properties:
-                      funding_time: { type: [string, 'null'], format: date-time }
-                      funding_rate: { type: [string, 'null'], description: Decimal ratio. }
-        meta: { $ref: '#/components/schemas/MarketFundingRateMeta' }
-    MarketFundingRateSource:
-      type: object
-      required: [symbol, source, source_venue, fetched_at]
-      properties:
-        symbol: { type: string, example: 'BTC/USDT:USDT' }
-        source: { type: string, description: Opaque source identifier. }
-        source_venue: { type: string }
-        fetched_at: { type: string, format: date-time, description: Portfobit's retrieval time. }
-    MarketFundingRateMeta:
-      type: object
-      required: [request_id, generated_at]
-      properties:
-        request_id: { type: string }
-        generated_at: { type: string, format: date-time }
     MarketCandlesResponseSchema:
       type: object
       required:
@@ -6884,16 +6776,6 @@ components:
             meta:
               request_id: req_01J2K8B7QW
               generated_at: '2026-08-14T08:00:00Z'
-    InvalidMarketFundingRateQueryResponse:
-      description: Invalid symbol, time bounds, or limit (invalid_market_symbol, invalid_funding_rate_range, or invalid_funding_rate_limit).
-      content:
-        application/json:
-          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-    MarketFundingRateUnsupportedResponse:
-      description: The market is not a perpetual contract or the selected exchange does not support the requested funding rate query (market_funding_rate_unsupported).
-      content:
-        application/json:
-          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
     MarketCandlesResponse:
       description: Bounded CEX OHLCV response.
       content:

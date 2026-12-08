@@ -71,7 +71,8 @@
               "api-reference/authentication-and-scopes",
               "guides/create-api-key",
               "api-reference/api-conventions",
-              "api-reference/market-data"
+              "api-reference/market-data",
+              "api-reference/ccxt-tools"
             ]
           },
           {

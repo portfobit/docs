@@ -1,0 +1,98 @@
+---
+title: CCXT tools
+description: Read connected exchanges directly through MCP tools that return CCXT unified structures.
+---
+
+The `ccxt_` tools let an agent read a connected exchange directly and receive [CCXT unified structures](https://github.com/ccxt/ccxt/wiki/Manual#unified-api). They are available only through the Portfobit MCP server (`tools/list` and `tools/call` on `/v1/mcp`); there is no REST endpoint for them. Every tool is read-only.
+
+Portfobit's other history tools, such as `list_trades` and `list_ledger_entries`, read records already stored in Portfobit. The `ccxt_` tools query the exchange at call time and store nothing. For a current price, use [`get_market_quote`](/api-reference/market-data); for the raw CCXT ticker, call `ccxt_call` with `fetch_ticker`.
+
+## Access
+
+| Tools | Requires |
+| --- | --- |
+| Market tools: `ccxt_fetch_funding_rate`, `ccxt_fetch_funding_rate_history`, `ccxt_fetch_order_book` | `marketdata:read` |
+| Current account state: `ccxt_fetch_balance`, `ccxt_fetch_positions` | `ccxt:read` |
+| Account history: `ccxt_fetch_my_trades`, `ccxt_fetch_closed_orders`, `ccxt_fetch_canceled_orders`, `ccxt_fetch_ledger`, `ccxt_fetch_funding_history`, `ccxt_fetch_deposits`, `ccxt_fetch_withdrawals`, `ccxt_fetch_transfers`, `ccxt_fetch_positions_history`, `ccxt_fetch_my_liquidations` | `ccxt:read` and an active Plus or Pro plan |
+| Discovery: `ccxt_list_methods` | A valid OAuth authorization or Developer API Key |
+| Generic call: `ccxt_call` | The scope and plan listed for the called method |
+
+`ccxt:read` is selected by default when you authorize an agent or create a Developer API Key, and you can clear it. An existing authorization without `ccxt:read` keeps working for every other tool; account reads return `insufficient_scope` until you authorize again with it.
+
+Market tools take an optional `venue`. When you supply it, only that connected exchange is used; otherwise one of your connected exchanges is selected and reported as `meta.source_venue`. Account tools take an `account_id`, and Portfobit determines the exchange and credential from it after checking ownership, account status, exchange permission, and plan.
+
+## Requests and limits
+
+- Each call makes one exchange request and never paginates automatically. Read more by calling again with a new `since`, within your plan and rate limits.
+- `limit` defaults to 50 and allows at most 100 records. For `ccxt_fetch_order_book`, `limit` is the depth, default 20 and maximum 100; some exchanges accept only specific depths.
+- `since` is a Unix millisecond timestamp. Where an exchange supports an end bound, it appears as a registered `params` field such as `until`; `ccxt_list_methods` shows the fields available for each exchange.
+- `params` accepts only fields registered for that method and exchange. Automatic pagination options are never accepted.
+- Some exchanges require one exact symbol. For example, Binance trade history needs a symbol such as `BTC/USDT`.
+- `ccxt_` calls share your Portfobit request rate limit with the REST API for the same Developer API Key or OAuth authorization.
+
+## Response format
+
+A successful call returns the standard MCP envelope. `data` follows the CCXT unified field names, types, units, and structure of the called method. `meta` contains `request_id`, `generated_at`, and, for exchange calls, `source_venue` and `fetched_at`.
+
+```json
+{
+  "data": [
+    {
+      "id": "trade_804",
+      "order": "order_112",
+      "timestamp": 1796629500000,
+      "datetime": "2026-12-07T07:45:00.000Z",
+      "symbol": "BTC/USDT",
+      "side": "buy",
+      "price": 60000,
+      "amount": 0.02,
+      "cost": 1200,
+      "fee": { "currency": "USDT", "cost": 1.2 }
+    }
+  ],
+  "meta": {
+    "request_id": "req_01CCXTEXAMPLE",
+    "generated_at": "2026-12-07T08:00:00Z",
+    "source_venue": "binance",
+    "fetched_at": "2026-12-07T08:00:00Z"
+  }
+}
+```
+
+- Numbers are JSON numbers, unlike the decimal strings used by other Portfobit tools. They come from CCXT as double-precision values, so a value with more than about 15 significant digits may be rounded. Values that cannot be represented, such as NaN or infinity, are returned as `null`.
+- `timestamp` and `since` are Unix milliseconds; `datetime` is a UTC ISO 8601 string.
+- Exchange raw `info` fields are omitted at every level.
+
+## Discover and call methods
+
+`ccxt_list_methods` takes a required `venue` and lists the read-only methods open for that exchange, sorted by name. Each entry gives the method name, required scope and plan entitlement, whether an `account_id` is required, applicable market types, whether the exchange implements it natively or CCXT emulates it, and an `input_schema` for `ccxt_call`. Listing makes no exchange request.
+
+`ccxt_call` runs one listed method by its CCXT Python name:
+
+```json
+{
+  "method": "fetch_ohlcv",
+  "arguments": { "symbol": "BTC/USDT", "timeframe": "1h", "limit": 24 },
+  "venue": "binance"
+}
+```
+
+`venue` (market methods) and `account_id` (account methods) are routing fields and do not belong in `arguments`. A method with a dedicated tool behaves the same through `ccxt_call`, with the same scope, plan, arguments, output, and limits.
+
+Writes, withdrawals, and raw exchange requests are never available through these tools. `ccxt_fetch_withdrawals` only reads withdrawal records; Portfobit never initiates a withdrawal or external transfer.
+
+## Errors
+
+Errors use the standard MCP error structure with a public code, a safe message, the request ID, and `retry_after_seconds` when a wait time is known.
+
+| Code | When |
+| --- | --- |
+| `authentication_required` / `insufficient_scope` | The credential is missing or invalid, or lacks the required scope. |
+| `invalid_tool_input` | Arguments do not match the method's schema, `limit` is out of range, or a `params` field is not registered. |
+| `invalid_market_symbol` / `symbol_required` | The exchange does not list the symbol, or it requires an exact symbol. |
+| `ccxt_method_unsupported` | The method is not open for the exchange, or it is a write, withdrawal, or other method outside the read-only boundary. |
+| `plan_required` / `resource_plan_limited` | The method needs Plus or Pro, or the account is limited by the current plan. |
+| `resource_not_found` / `provider_permission_denied` | The account does not exist for you, or the exchange rejected its credentials. |
+| `market_venue_not_available` | None of your connected exchanges can serve this market request. |
+| `rate_limited` / `market_upstream_rate_limited` / `upstream_rate_limited` | Your Portfobit rate limit or the exchange's limit was reached. |
+| `upstream_unavailable` | The exchange is temporarily unavailable. |

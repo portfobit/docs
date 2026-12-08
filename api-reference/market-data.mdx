@@ -46,7 +46,7 @@ Precision values can be negative integers in applicable modes. Precision is sepa
 
 ## Query prices and candles
 
-After choosing a unified symbol, call MCP `get_market_quote` / `list_market_candles`, or `GET /market-data/quote` / `GET /market-data/candles`. Both make bounded direct requests to one connected CEX; they do not use the market-directory response as a price source.
+After choosing a unified symbol, call MCP `get_market_quote` / `list_market_candles`, or `GET /market-data/quote` / `GET /market-data/candles`. Both make bounded direct requests to one connected CEX; they do not use the market-directory response as a price source. To receive the raw CCXT unified ticker instead, call MCP `ccxt_call` with `fetch_ticker`; see [CCXT tools](/api-reference/ccxt-tools).
 
 These raw venue quotes/candles are separate from Portfobit's internal portfolio valuation prices. Source, timestamp and currency must be comparable before using one to check the other.
 
@@ -54,6 +54,6 @@ See the generated REST reference for all request parameters, response fields and
 
 ## Query perpetual funding rates
 
-Use MCP `get_market_funding_rate` or `GET /market-data/funding-rate` for a current rate and the exchange's settlement times. Use `list_market_funding_rate_history` or `GET /market-data/funding-rate-history` for one page of historical rates. Both require a unified perpetual symbol such as `BTC/USDT:USDT`. Supply `venue` to select a specific connected exchange. The response reports the actual `source_venue`.
+Use MCP `ccxt_fetch_funding_rate` for a current rate and the exchange's settlement times, and `ccxt_fetch_funding_rate_history` for one page of historical rates. Both require a unified perpetual symbol such as `BTC/USDT:USDT`, accept an optional `venue`, and report the actual `source_venue`. The history tool takes an optional `since` in Unix milliseconds and `limit` (default 50, maximum 100). Rates are ratios, so `0.0001` means 0.01%. Your own funding fees paid or received come from `ccxt_fetch_funding_history` or the account ledger.
 
-The history query accepts optional `from`, `to`, and `limit`. When supplied, the start is inclusive and the end is exclusive. Omitted values follow the selected exchange's defaults. Rates are decimal ratios, so `"0.0001"` means 0.01%. The account ledger records funding fees actually paid or received.
+Market funding rates are available only through these MCP tools; there is no REST endpoint for them.
