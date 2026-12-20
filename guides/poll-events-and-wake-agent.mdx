@@ -1,0 +1,118 @@
+---
+title: Poll for events and wake your agent
+description: Use a scheduled task to check a Portfobit poll URL and wake your agent when account trades, ADL, or liquidations happen.
+---
+
+Most agent hosts cannot receive incoming requests, and an idle agent is not connected to Portfobit. To let an agent react to account events, a small scheduled task on the host checks a Portfobit **poll URL** every 60 seconds. The check needs no model and no API key. Only when it reports something new does the task wake the agent, which then reads the events with `list_events`.
+
+This guide is written so an agent can follow it. `create_event_poll_url` and `list_events` are available only through the Portfobit MCP server; there is no REST endpoint for them, and the poll URL is not part of the REST API.
+
+<Note>
+User events require an active Plus or Pro plan and the `event:read` scope. If either tool returns `plan_required`, tell the user that a Plus or higher plan is required to receive account events, and do not retry.
+</Note>
+
+## What you can receive
+
+By default Portfobit collects `account.trade`, `account.adl`, and `account.liquidation` events from all of your available Binance, OKX, Bybit, Gate, Bitget, and KuCoin accounts. You can also add `account.order` and `account.position`. Connection status (`stream.status`) and dropped-event notices (`events.dropped`) are always included.
+
+- **Some exchanges do not provide every event type.** Bitget accounts never produce `account.adl` or `account.liquidation`, and Binance produces them only for USD-M futures. KuCoin accounts cover spot and margin only, so they produce `account.trade` and `account.order` but never `account.position`, `account.adl`, or `account.liquidation`. Unsupported types appear in the account's `unsupported_event_types`. Use the account history tools when you need to check them.
+- **Events are kept for 7 days.** If the agent does not read events for more than 7 days, the older ones are deleted and are not returned or reported.
+- Portfobit collects events only while you hold an active poll URL, so keep renewing it.
+
+## One-time setup
+
+<Steps>
+  <Step title="Create a poll URL">
+    Call `create_event_poll_url`. Optionally pass `expires_in_hours` (`1` to `168`, default `24`) and `event_types`. `event_types` is a per-user setting shared by all of your agents; omit it unless the user wants to change which events are collected.
+  </Step>
+  <Step title="Save the cursor">
+    Save `head_cursor` immediately as the **current cursor** in durable host storage, such as agent memory, a file, or a key-value store. From now on, never overwrite a saved cursor with a `head_cursor`.
+  </Step>
+  <Step title="Schedule the poll">
+    Put `poll_url` in a host scheduled task that runs the [polling script](#polling-script) every 60 seconds. Keep the URL only in that task's configuration; never paste it into chat, logs you share, or a public place.
+  </Step>
+  <Step title="Schedule renewal">
+    Create a second scheduled task for `renew_after`. With the default 24-hour lifetime, that is about every 18 hours.
+  </Step>
+  <Step title="Report connection problems">
+    If any `accounts[].stream.status` is `reconnecting` or `degraded`, tell the user its `exchange_error_code` and `exchange_error_message` now, and suggest checking whether the exchange API key has expired, its IP allowlist, and its permissions.
+  </Step>
+</Steps>
+
+## Polling script
+
+Run this script from the host scheduler every 60 seconds. It needs only `sh`, `curl`, and `grep`. Set `POLL_URL` in the scheduled task's private configuration and replace `wake_agent` with your host's command for starting an agent turn.
+
+```sh
+#!/bin/sh
+# Check a Portfobit poll URL and wake the agent only when needed.
+# POLL_URL: the poll_url from create_event_poll_url, kept in the task's private config.
+# wake_agent: replace with your host's command that starts an agent turn with a message.
+
+body=$(mktemp) || exit 1
+trap 'rm -f "$body"' EXIT
+
+status=$(curl -sS --max-time 20 -o "$body" -w '%{http_code}' "$POLL_URL") || exit 0
+
+case "$status" in
+  200)
+    if grep -Eq '"has_new"[[:space:]]*:[[:space:]]*true' "$body"; then
+      wake_agent "Portfobit: new account events. Call list_events with the saved cursor."
+    fi
+    ;;
+  410)
+    if grep -q 'poll_url_revoked' "$body"; then
+      wake_agent "Portfobit: the poll URL was revoked. Ask the user to authorize Portfobit again."
+    else
+      wake_agent "Portfobit: the poll URL expired. Renew it with create_event_poll_url."
+    fi
+    ;;
+  404)
+    wake_agent "Portfobit: the poll URL is invalid. Create a new one with create_event_poll_url."
+    ;;
+  *)
+    # 429, 503, network errors, and anything else: wait for the next run.
+    ;;
+esac
+```
+
+The script prints nothing on success and never includes the URL in the wake message. A `429` means the task runs too often for one URL (the limit is 12 requests per minute); a `503` is temporary and does not mean the URL expired.
+
+## When the agent wakes up
+
+1. Read the saved cursor and call `list_events` with `cursor` set to it.
+2. **Save `meta.next_cursor` first, then process `data`.** While `meta.has_more` is `true`, call again immediately with the new cursor. If the agent stops before saving, the old cursor still returns the same events next time.
+3. Handle events by `type`:
+   - Tell the user about `account.adl` and `account.liquidation` first.
+   - For `stream.status` with `status: recovered`, tell the user that events between `disconnected_at` and `reconnected_at` may be missing, and check with history tools such as `list_trades` or `ccxt_fetch_my_trades` if needed.
+   - For `stream.status` with `status: degraded`, or an account that stays `reconnecting` in `meta.streams`, tell the user the `exchange_error_code` and `exchange_error_message` exactly as returned. Suggest checking the exchange API key's expiry, IP allowlist, and permissions, and updating the key in Portfobit Web if needed. Do not call the tools repeatedly to retry; Portfobit retries on its own and reconnects immediately after the user updates the key.
+4. Drop events whose `id` you have already handled; rereading a cursor can return the same events.
+
+The first poll after creating or renewing a URL can report `has_new: true` while `list_events` returns no events. That is expected.
+
+## Renew the poll URL
+
+1. After `renew_after` and before `expires_at`, call `create_event_poll_url`. Omit `event_types` to keep the current setting.
+2. Replace the URL in the polling task with the new `poll_url`. The old URL keeps working until it expires, so no signal is lost during the switch.
+3. **Do not** overwrite the saved cursor with the new `head_cursor`.
+
+## Errors and recovery
+
+| Situation | What to do |
+| --- | --- |
+| First use | Use `head_cursor` from `create_event_poll_url`. |
+| Saved cursor lost | Call `create_event_poll_url` and use its `head_cursor`. Unread events from before that point are not returned; tell the user and review them with the history tools if needed. |
+| `event_cursor_invalid` | Discard the cursor and handle it as a lost cursor. |
+| No reads for more than 7 days | Events older than 7 days were deleted and are not returned or reported. Tell the user and use the history tools if needed. |
+| `plan_required` | Tell the user a Plus or higher plan is required. After the plan is restored, call `create_event_poll_url` to resume collection. |
+| Poll URL returns `410` and renewal also fails | The authorization was probably revoked, the Developer API Key expired, or the plan ended. Ask the user to authorize again, replace the key, or restore the plan. |
+| No signal for a long time | Every 6 hours, call `list_events` with the saved cursor without waiting for a signal, and check `meta.streams` for accounts that are `reconnecting` or `degraded`. The poll URL is a wake-up hint, not a delivery guarantee. |
+| `stopped` with `stop_reason` `daily_event_limit` | Tell the user that the day's event limit (2,000 exchange events per UTC day) was reached and collection is paused until `suspended_until`, when it resumes automatically. Do not call the tools repeatedly. |
+| `stopped` with `stop_reason` `plan_inactive` | Tell the user the plan is no longer active and Plus or higher is required. After it is restored, call `create_event_poll_url` to resume. |
+| `stopped` with `stop_reason` `no_active_poll_url` | All poll URLs expired more than an hour ago, so nothing was collected since then. Create a new poll URL and update the polling task. |
+| `events.dropped` | Tell the user that `dropped_count` events between `dropped_from` and `dropped_to` could not be saved. For each entry in `by_account_type`, review that account with the matching history tool: `list_trades` or `ccxt_fetch_my_trades` for trades, `list_open_orders` or `ccxt_fetch_closed_orders` for orders, `list_account_positions` or `ccxt_fetch_positions` for positions, and `ccxt_fetch_my_liquidations` for liquidations. |
+| Account `reconnecting` or `degraded` when creating a URL | Tell the user the exchange error right away and suggest checking the key's expiry, IP allowlist, and permissions; do not wait for an event. |
+
+## Keep the poll URL private
+
+The poll URL is a bearer credential, but it can only tell whether you have new events. It cannot read events, accounts, or balances, place orders, or change settings. If it leaks, someone can see when your events happen until it expires. If you suspect a leak, let it expire or revoke the agent's authorization in Portfobit Web; revoking the OAuth authorization or Developer API Key also revokes every poll URL it created. A Developer API Key that merely expires does not revoke its poll URLs; they keep working until their own `expires_at`.

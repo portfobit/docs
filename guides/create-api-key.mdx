@@ -26,13 +26,14 @@ Interactive MCP clients such as Codex and Claude Code use OAuth and do not need 
 | `funding:read` | Read masked CEX deposit and withdrawal history; it never authorizes a withdrawal. |
 | `marketdata:read` | Read quotes and bounded OHLCV from a connected CEX. |
 | `ccxt:read` | Read balances, positions, orders, trades, ledger entries, and deposit, withdrawal, and transfer history directly from a connected exchange through MCP `ccxt_` tools. |
+| `event:read` | Receive new-event signals and read account trade, ADL, and liquidation events through the MCP `create_event_poll_url` and `list_events` tools. Requires Plus or Pro. |
 | `activity:write` | Start a bounded Plus or Pro activity-history import. It cannot place orders or move assets. |
 | `trade:write` | Place, cancel, bulk-cancel, and natively amend orders through the protected-action flow. |
 | `transfer:write` | Initiate an internal transfer within the same CEX account through the protected-action flow. |
 
 ## Scope recommendation
 
-New keys enable the ten core/read scopes by default: `account:read`, `account:write`, `portfolio:read`, `portfolio:write`, `order:read`, `trade:read`, `ledger:read`, `funding:read`, `marketdata:read`, and `ccxt:read`. Clear `ccxt:read` if the key should not read exchange accounts directly.
+New keys enable the eleven core/read scopes by default: `account:read`, `account:write`, `portfolio:read`, `portfolio:write`, `order:read`, `trade:read`, `ledger:read`, `funding:read`, `marketdata:read`, `ccxt:read`, and `event:read`. Clear `ccxt:read` if the key should not read exchange accounts directly, and `event:read` if it should not receive account events.
 
 Enable `audit:read` and the optional write scopes only when the integration needs them. `activity:write` also requires Plus or Pro and the matching activity read scope. `trade:write` and `transfer:write` alone are not enough to execute anything: each protected action also requires an explicit confirmation, current trading OTP, `Idempotency-Key`, supported CEX provider permission, subscription entitlement, and a passing risk check.
 

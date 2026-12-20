@@ -36,6 +36,7 @@ Portfobit does not currently offer self-service checkout, recurring billing, or 
 | Manual sync allowance | 20 account runs per UTC day | 20 account runs per UTC day |
 | Orders, trades, ledger, and funding history | Not included | Included |
 | Direct exchange history reads with MCP `ccxt_` tools | Not included | Included |
+| Account events (trades, ADL, liquidations) with an MCP poll URL | Not included | Included |
 | Continuous activity-history collection | Not included | Included |
 | Explicit bounded activity-history imports | Not included | Included |
 | Daily account and portfolio valuation history | Not included | Included |
@@ -86,6 +87,17 @@ An effective Plus or Pro entitlement can capture one account and portfolio valua
 
 Missed days are not backfilled or reconstructed later. Valuation history records point-in-time value and risk; it is not a performance-return or realized-P&L calculation.
 
+## Account events
+
+An effective Plus or Pro entitlement lets an agent receive account trade, ADL, liquidation, and optionally order and position events through MCP and a poll URL. Events are collected from Binance, OKX, Bybit, Gate, Bitget, and KuCoin accounts. Bitget and KuCoin accounts do not produce ADL or liquidation events, and Binance produces them only for USD-M futures. For setup, see [Poll for events and wake your agent](/guides/poll-events-and-wake-agent).
+
+- Events are kept for 7 days, then deleted without notice.
+- Each user can receive up to 2,000 exchange events per UTC day. Reaching that limit pauses exchange-event collection for 7 days, after which it resumes automatically.
+- Events are collected only while an agent holds an active poll URL. Events missed during a disconnect or pause are not backfilled.
+- Account events do not trigger account syncs or add to activity history; balances and history keep their own refresh schedules.
+
+If Plus ends, both event tools return `plan_required`, and event collection stops the next time an exchange connection has to be re-established. After the plan is restored, calling `create_event_poll_url` resumes collection.
+
 ## Protected actions
 
 An effective Plus or Pro entitlement makes protected CEX actions eligible, but never authorizes them by itself. An order, cancellation, native amendment, or same-CEX internal transfer also requires the relevant write scope, an exact action summary, explicit user confirmation, a current trading OTP, an `Idempotency-Key`, ownership, provider permission and support, and a passing server-side risk check.
@@ -103,6 +115,6 @@ Deleting an available resource does not automatically promote an older unavailab
 ## Not available yet
 
 - Pro remains Coming soon. Its planned $9 monthly price and 20-account / 10-portfolio capacity are presentation only; Pro is not available to activate.
-- Portfo CLI and real-time CEX account events are planned for Plus. They are not part of the current synchronization service; current automatic refresh uses scheduled syncs.
+- Portfo CLI is planned for Plus.
 
 For setup guidance, continue with [Get Started](/guides/get-started). For API authorization boundaries, see [Authentication and scopes](/api-reference/authentication-and-scopes).

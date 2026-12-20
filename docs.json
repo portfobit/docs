@@ -49,6 +49,7 @@
               "guides/connect-your-first-account",
               "guides/sync-and-data-freshness",
               "guides/use-portfobit-with-ai",
+              "guides/poll-events-and-wake-agent",
               "guides/security"
             ]
           },

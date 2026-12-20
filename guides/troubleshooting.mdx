@@ -27,6 +27,10 @@ Check the relevant Open API scope (`trade:write` or `transfer:write`), active Pl
 
 Check that the current OAuth grant or API key has `account:write`, and whether you have reached the daily manual-sync limit of 20.
 
+## Account events stopped arriving
+
+Check that the agent has `event:read` and an active Plus or Pro plan, and that its poll URL has not expired: the polling task should wake the agent on `404` or `410`. Ask the agent to call `list_events` with its saved cursor and report any account in `meta.streams` that is `reconnecting`, `degraded`, or `stopped`, together with the exchange error or `stop_reason`. Some exchanges never deliver ADL or liquidation events. See [Poll for events and wake your agent](/guides/poll-events-and-wake-agent#errors-and-recovery).
+
 ## An activity-history import was rejected or failed
 
 Starting an import requires Plus or Pro, `activity:write`, the matching activity read scope, an `Idempotency-Key`, and a valid bounded UTC range. Check whether another import for the same account and activity type is already active or whether the credential's 168-unit UTC-day allowance is exhausted. A provider can also reject older ranges or rate-limit the task. A failed task does not resume automatically, but any facts written before failure remain available.
