@@ -93,7 +93,7 @@ Each call issues a new URL; earlier URLs keep working until they expire. It also
       }
     ],
     "poll": {
-      "recommended_interval_seconds": 60,
+      "recommended_interval_seconds": 300,
       "max_requests_per_minute": 12
     }
   },
@@ -134,7 +134,7 @@ Each call issues a new URL; earlier URLs keep working until they expire. It also
   </Expandable>
 </ResponseField>
 <ResponseField name="poll" type="object">
-  `recommended_interval_seconds` (`60`) and `max_requests_per_minute` (`12`) for the poll URL.
+  `recommended_interval_seconds` (`300`), the default check interval for hosts that can run a script before waking the agent, and `max_requests_per_minute` (`12`) for the poll URL. Choose the interval based on what your host supports; see [Choose how to poll](/guides/poll-events-and-wake-agent#choose-how-to-poll).
 </ResponseField>
 
 If any account is `reconnecting` or `degraded`, tell the user its `exchange_error_code` and `exchange_error_message` right away, and suggest checking the exchange API key's expiry, IP allowlist, and permissions.
@@ -150,7 +150,7 @@ GET https://api.portfobit.com/signals/v1/events/{token}
 ```
 
 - It needs no API key, `Authorization` header, or request body. Query parameters are ignored.
-- Poll about every 60 seconds. Each URL accepts at most 12 requests per minute.
+- Poll every 5 minutes by default, and never more often than once a minute. Choose the interval based on what the host's scheduler supports; see [Choose how to poll](/guides/poll-events-and-wake-agent#choose-how-to-poll). Each URL accepts at most 12 requests per minute.
 - It only reports whether there is something new. It cannot read events, accounts, or balances, place orders, or change settings. Polling does not mark events as read and does not check the plan.
 - Responses are sent with `Cache-Control: no-store` and no CORS headers.
 

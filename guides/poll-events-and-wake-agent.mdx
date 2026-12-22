@@ -3,7 +3,9 @@ title: Poll for events and wake your agent
 description: Use a scheduled task to check a Portfobit poll URL and wake your agent when account trades, ADL, or liquidations happen.
 ---
 
-Most agent hosts cannot receive incoming requests, and an idle agent is not connected to Portfobit. To let an agent react to account events, a small scheduled task on the host checks a Portfobit **poll URL** every 60 seconds. The check needs no model and no API key. Only when it reports something new does the task wake the agent, which then reads the events with `list_events`.
+Most agent hosts cannot receive incoming requests, and an idle agent is not connected to Portfobit. To let an agent react to account events, a small scheduled task on the host checks a Portfobit **poll URL**, every 5 minutes by default. The check needs no model and no API key. Only when it reports something new does the task wake the agent, which then reads the events with `list_events`.
+
+Hosts schedule work in different ways, so start by [choosing how to poll](#choose-how-to-poll) based on what your own host can do.
 
 This guide is written so an agent can follow it. `create_event_poll_url` and `list_events` are available only through the Portfobit MCP server; there is no REST endpoint for them, and the poll URL is not part of the REST API.
 
@@ -19,35 +21,91 @@ By default Portfobit collects `account.trade`, `account.adl`, and `account.liqui
 - **Events are kept for 7 days.** If the agent does not read events for more than 7 days, the older ones are deleted and are not returned or reported.
 - Portfobit collects events only while you hold an active poll URL, so keep renewing it.
 
+## Choose how to poll
+
+Agent hosts schedule work in different ways, and they call it different things: hooks, cron jobs, monitors, scheduled tasks, automations, or webhooks. The name does not matter. What matters is whether your host can **check for new events without starting the model**, and how often it can do so.
+
+### Check what your host can do
+
+Answer these questions from your host's own documentation, settings, or tools. If you cannot tell, ask the user rather than guessing.
+
+1. **Can the host run a shell script on a schedule?** Use the host's own scheduler. A cron job you add yourself inside a temporary sandbox or cloud computer can stop running when that environment restarts.
+2. **Can the script decide whether you run?** For example, the host starts an agent turn only when the script prints something, exits with a particular code, or returns a value that skips the turn; or the script can run a command that starts an agent turn.
+3. **What is the shortest interval the scheduler allows?**
+4. **Does every scheduled run start you and use the model?** Scheduled tasks that always start an agent turn do, even when nothing has changed.
+5. **How do you call Portfobit tools?** Through native MCP tools, or through a command-line MCP client. Either works; use the same route in scheduled runs.
+
+A webhook trigger does not help by itself: Portfobit does not push events. It helps only if another always-on service already checks the poll URL and calls the webhook.
+
+### Pick an approach
+
+Always prefer a way to check that does not use the model. Fall back to a scheduled turn, which uses the model on every run, only when your host cannot check without it. Use the first approach that fits your answers:
+
+| Your host | Approach | Interval |
+| --- | --- | --- |
+| Can run a script on a schedule, and the script decides whether you run (yes to questions 1 and 2) | **Script first.** Run the [polling script](#polling-script). The model is used only when there are new events. | Every 5 minutes by default. Never more often than once a minute, and use 1 minute only if the user asks for faster alerts. If the shortest interval your host allows is longer, use that. |
+| Can only start an agent turn on a schedule (yes to question 4) | **Scheduled turn.** Skip the polling script and follow [Scheduled turns](#scheduled-turns). | Every run uses the model. Tell the user this, and agree on an interval with them; every 15 to 60 minutes is a reasonable range. |
+| Can do neither | **On request.** No automatic alerts are possible. Tell the user, create the poll URL with `expires_in_hours: 168`, and call `list_events` whenever they ask about recent account activity, renewing the URL at the same time once `renew_after` has passed. Tell the user that events are collected only while the URL is active, so nothing is collected if they do not ask for about a week. | None |
+
+<Accordion title="Examples from common personal agents">
+These examples were observed in December 2026. Hosts change often, so confirm against your host's current settings, and use the questions above when they differ.
+
+| Host | What it offers | Approach |
+| --- | --- | --- |
+| Muse | Hooks run a script first and start the agent only when the script's condition is met. | Script first |
+| Hermes | Cron jobs can run a script before the agent and skip the turn when it reports nothing new. | Script first |
+| GrokBot | Scheduled tasks start the agent on every run. A cron job you add inside its cloud computer may stop after a restart, so do not rely on it. A webhook needs another service to call it. | Scheduled turn |
+| ChatGPT Dots | Scheduled tasks start the agent on every run. If you cannot add the Portfobit MCP server directly, call its tools through a command-line MCP client. | Scheduled turn |
+| Claude Duet | Scheduled tasks start the agent on every run. The user adds the Portfobit connection manually before you schedule anything. | Scheduled turn |
+</Accordion>
+
+Whichever approach you use:
+
+- Portfobit collects events only while you hold an active poll URL. Create and renew one even if nothing polls it.
+- If your runs are far apart, or your host cannot schedule a separate renewal task, create the URL with `expires_in_hours: 168` and renew it during a regular run once `renew_after` has passed.
+
 ## One-time setup
 
 <Steps>
   <Step title="Create a poll URL">
-    Call `create_event_poll_url`. Optionally pass `expires_in_hours` (`1` to `168`, default `24`) and `event_types`. `event_types` is a per-user setting shared by all of your agents; omit it unless the user wants to change which events are collected.
+    Call `create_event_poll_url`. Optionally pass `expires_in_hours` (`1` to `168`, default `24`; use `168` if your runs are far apart) and `event_types`. `event_types` is a per-user setting shared by all of your agents; omit it unless the user wants to change which events are collected.
   </Step>
   <Step title="Save the cursor">
     Save `head_cursor` immediately as the **current cursor** in durable host storage, such as agent memory, a file, or a key-value store. From now on, never overwrite a saved cursor with a `head_cursor`.
   </Step>
-  <Step title="Schedule the poll">
-    Put `poll_url` in a host scheduled task that runs the [polling script](#polling-script) every 60 seconds. Keep the URL only in that task's configuration; never paste it into chat, logs you share, or a public place.
+  <Step title="Schedule the check">
+    **Script first:** put `poll_url` in a host scheduled task that runs the [polling script](#polling-script) at the interval you chose, connected to your host as described there. Keep the URL only in that task's configuration; never paste it into chat, logs you share, or a public place.
+
+    **Scheduled turn:** schedule an agent turn at the agreed interval with an instruction such as "Check Portfobit account events as described in https://docs.portfobit.com/guides/poll-events-and-wake-agent#scheduled-turns."
   </Step>
   <Step title="Schedule renewal">
-    Create a second scheduled task for `renew_after`. With the default 24-hour lifetime, that is about every 18 hours.
+    Create a second scheduled task for `renew_after`. With the default 24-hour lifetime, that is about every 18 hours. If you cannot schedule a separate task, renew during a regular run as described in [Choose how to poll](#choose-how-to-poll).
   </Step>
   <Step title="Report connection problems">
     If any `accounts[].stream.status` is `reconnecting` or `degraded`, tell the user its `exchange_error_code` and `exchange_error_message` now, and suggest checking whether the exchange API key has expired, its IP allowlist, and its permissions.
+  </Step>
+  <Step title="Verify the setup">
+    **Script first:** run the polling task once by hand. With nothing new it must finish without starting a turn. Then confirm the task appears in your host's list of scheduled tasks. **Scheduled turn:** confirm the turn appears in that list. If your host restarts its environment, check again after a restart that the task is still scheduled.
+  </Step>
+  <Step title="Tell the user what you set up">
+    Tell the user the approach and interval you chose, whether each run uses the model, and when the poll URL will next be renewed.
   </Step>
 </Steps>
 
 ## Polling script
 
-Run this script from the host scheduler every 60 seconds. It needs only `sh`, `curl`, and `grep`. Set `POLL_URL` in the scheduled task's private configuration and replace `wake_agent` with your host's command for starting an agent turn.
+For the **script first** approach. Run this script from your host's scheduler at the interval you chose, every 5 minutes by default. It needs only `sh`, `curl`, and `grep`. Set `POLL_URL` in the scheduled task's private configuration.
 
 ```sh
 #!/bin/sh
 # Check a Portfobit poll URL and wake the agent only when needed.
 # POLL_URL: the poll_url from create_event_poll_url, kept in the task's private config.
-# wake_agent: replace with your host's command that starts an agent turn with a message.
+
+wake() {
+  # Connect this to your host; see the table below. By default it prints the
+  # message, for hosts that start an agent turn when the script prints output.
+  printf '%s\n' "$1"
+}
 
 body=$(mktemp) || exit 1
 trap 'rm -f "$body"' EXIT
@@ -57,18 +115,18 @@ status=$(curl -sS --max-time 20 -o "$body" -w '%{http_code}' "$POLL_URL") || exi
 case "$status" in
   200)
     if grep -Eq '"has_new"[[:space:]]*:[[:space:]]*true' "$body"; then
-      wake_agent "Portfobit: new account events. Call list_events with the saved cursor."
+      wake "Portfobit: new account events. Call list_events with the saved cursor."
     fi
     ;;
   410)
     if grep -q 'poll_url_revoked' "$body"; then
-      wake_agent "Portfobit: the poll URL was revoked. Ask the user to authorize Portfobit again."
+      wake "Portfobit: the poll URL was revoked. Ask the user to authorize Portfobit again."
     else
-      wake_agent "Portfobit: the poll URL expired. Renew it with create_event_poll_url."
+      wake "Portfobit: the poll URL expired. Renew it with create_event_poll_url."
     fi
     ;;
   404)
-    wake_agent "Portfobit: the poll URL is invalid. Create a new one with create_event_poll_url."
+    wake "Portfobit: the poll URL is invalid. Create a new one with create_event_poll_url."
     ;;
   *)
     # 429, 503, network errors, and anything else: wait for the next run.
@@ -76,7 +134,23 @@ case "$status" in
 esac
 ```
 
-The script prints nothing on success and never includes the URL in the wake message. A `429` means the task runs too often for one URL (the limit is 12 requests per minute); a `503` is temporary and does not mean the URL expired.
+Connect `wake` to the way your host decides whether to start a turn:
+
+| Your host starts a turn when | Change |
+| --- | --- |
+| The script prints output | Nothing. The script prints only when you should run. |
+| The script exits with a particular code, or returns a value | Make `wake` print its message and produce that signal, and make sure the script otherwise ends with the signal that skips the turn. |
+| A command starts it | Make `wake` run that command with the message. |
+
+The script prints nothing when there is nothing to do, sends errors only to standard error, and never includes the URL in the wake message. A `429` means the task runs too often for one URL (the limit is 12 requests per minute); a `503` is temporary and does not mean the URL expired.
+
+## Scheduled turns
+
+For the **scheduled turn** approach. In each scheduled turn:
+
+1. If `renew_after` has passed, renew the poll URL as described in [Renew the poll URL](#renew-the-poll-url). Keep the saved cursor.
+2. Read events as described in [When the agent wakes up](#when-the-agent-wakes-up).
+3. If there are no new events and no connection problems, end the turn without messaging the user.
 
 ## When the agent wakes up
 
@@ -93,7 +167,7 @@ The first poll after creating or renewing a URL can report `has_new: true` while
 ## Renew the poll URL
 
 1. After `renew_after` and before `expires_at`, call `create_event_poll_url`. Omit `event_types` to keep the current setting.
-2. Replace the URL in the polling task with the new `poll_url`. The old URL keeps working until it expires, so no signal is lost during the switch.
+2. If a polling task uses the URL, replace it with the new `poll_url`. The old URL keeps working until it expires, so no signal is lost during the switch.
 3. **Do not** overwrite the saved cursor with the new `head_cursor`.
 
 ## Errors and recovery
@@ -106,7 +180,7 @@ The first poll after creating or renewing a URL can report `has_new: true` while
 | No reads for more than 7 days | Events older than 7 days were deleted and are not returned or reported. Tell the user and use the history tools if needed. |
 | `plan_required` | Tell the user a Plus or higher plan is required. After the plan is restored, call `create_event_poll_url` to resume collection. |
 | Poll URL returns `410` and renewal also fails | The authorization was probably revoked, the Developer API Key expired, or the plan ended. Ask the user to authorize again, replace the key, or restore the plan. |
-| No signal for a long time | Every 6 hours, call `list_events` with the saved cursor without waiting for a signal, and check `meta.streams` for accounts that are `reconnecting` or `degraded`. The poll URL is a wake-up hint, not a delivery guarantee. |
+| No signal for a long time | Every 6 hours, call `list_events` with the saved cursor without waiting for a signal, and check `meta.streams` for accounts that are `reconnecting` or `degraded`. The poll URL is a wake-up hint, not a delivery guarantee. If your scheduled turns already call `list_events` at least every 6 hours, they cover this check. |
 | `stopped` with `stop_reason` `daily_event_limit` | Tell the user that the day's event limit (2,000 exchange events per UTC day) was reached and collection is paused until `suspended_until`, when it resumes automatically. Do not call the tools repeatedly. |
 | `stopped` with `stop_reason` `plan_inactive` | Tell the user the plan is no longer active and Plus or higher is required. After it is restored, call `create_event_poll_url` to resume. |
 | `stopped` with `stop_reason` `no_active_poll_url` | All poll URLs expired more than an hour ago, so nothing was collected since then. Create a new poll URL and update the polling task. |
