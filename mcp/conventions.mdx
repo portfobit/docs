@@ -1,0 +1,112 @@
+---
+title: Conventions
+description: Understand MCP tool results, decimal values, pagination, idempotency, errors, and request IDs.
+---
+
+## Tool results
+
+A successful tool call returns the payload twice: as `structuredContent` and as a JSON string in `content[0].text`. Read `structuredContent` when your client supports it.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 7,
+  "result": {
+    "structuredContent": {
+      "data": { "id": "acc_01JEXAMPLE", "name": "Binance Account" },
+      "meta": {
+        "request_id": "req_01JEXAMPLE",
+        "generated_at": "2026-12-21T08:00:00Z"
+      }
+    },
+    "content": [
+      { "type": "text", "text": "{\"data\":{...},\"meta\":{...}}" }
+    ]
+  }
+}
+```
+
+The payload mirrors the matching REST response. Top-level fields beyond `data` and `meta`, such as `summary`, `global`, or `message`, are preserved. A tool whose REST endpoint returns no content returns `{"data": null, "meta": null}`.
+
+Freshness fields such as `as_of`, `data_as_of`, `price_as_of`, `is_stale`, and `warnings` are always returned. Use them before presenting a value as current.
+
+## Values and time
+
+- Amounts, quantities, prices, and ratios are decimal strings, such as `"0.00000001"`. Pass decimal inputs as strings too. Do not convert them through binary floating-point values.
+- The `ccxt_` tools and the payloads of [event](/mcp/tools/events#the-event-object) objects are the exception: they follow CCXT unified field types and return JSON numbers. See [CCXT](/mcp/tools/ccxt#response-format).
+- Timestamps are RFC 3339 UTC strings, unless a tool documents Unix milliseconds.
+
+## Pagination
+
+Current-state lists use offset pagination. Pass `limit` (usually 1–100, default 50) and `offset` (default 0). The response `meta` contains `total`, `limit`, `offset`, and `has_next`.
+
+```json
+{
+  "data": [],
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z",
+    "total": 103,
+    "limit": 50,
+    "offset": 50,
+    "has_next": true
+  }
+}
+```
+
+History and audit lists use cursor pagination. Omit `cursor` for the first page, then pass the previous response's `meta.next_cursor` until `meta.has_next` is `false`.
+
+[`list_events`](/mcp/tools/events#list_events) is different: `cursor` is required, it continues while `meta.has_more` is `true`, and you keep the last `meta.next_cursor` to resume later.
+
+## Idempotency
+
+Write tools accept an optional `idempotency_key` (1–255 characters). Reuse the same key only to retry the same logical request; reusing it with different arguments fails with `idempotency_conflict`. If you omit it, the server generates one for that single call, so a retry is treated as a new request.
+
+Protected actions are different: the caller must always supply `idempotency_key`. See [Protected actions](/mcp/protected-actions).
+
+## Errors
+
+A failed call returns a JSON-RPC error. `error.data.code` is the stable Portfobit error code; branch on it, not on `error.message`.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 7,
+  "error": {
+    "code": -32001,
+    "message": "The current authorization does not grant the required scope.",
+    "data": {
+      "code": "insufficient_scope",
+      "http_status": 403,
+      "details": { "required_scopes": ["account:read"] },
+      "meta": {
+        "request_id": "req_01JEXAMPLE",
+        "generated_at": "2026-12-21T08:00:00Z"
+      }
+    }
+  }
+}
+```
+
+`error.data` may also include `details` and `retry_after_seconds`. Common codes:
+
+| Code | Meaning |
+| --- | --- |
+| `authentication_required` | The OAuth token or API key is missing, expired, or invalid. |
+| `insufficient_scope` | The authorization lacks a required scope; see `details.required_scopes`. |
+| `invalid_tool_input` / `invalid_request` | An argument is missing, has the wrong type, or is out of range. |
+| `resource_not_found` | The resource does not exist or does not belong to you. |
+| `permission_denied` | The operation is not allowed. |
+| `provider_permission_denied` | The exchange credential lacks the permission this operation needs. This is not a Portfobit scope error. |
+| `plan_required` | The tool requires an active Plus or Pro subscription. `details` contains `feature`, `required_plan`, and `current_plan`. |
+| `plan_limit_reached` | Creating the account or portfolio would exceed the plan's capacity. |
+| `resource_plan_limited` | The resource is limited after a plan downgrade. |
+| `idempotency_conflict` | The `idempotency_key` was already used with different arguments. |
+| `rate_limited` / `sync_rate_limited` | A request or sync limit was reached; wait for `retry_after_seconds` when present. |
+| `upstream_unavailable` | The exchange or a dependency is temporarily unavailable. |
+
+Each tool page lists the codes specific to that tool.
+
+## Request IDs
+
+Every result includes `meta.request_id`. The server also accepts and returns `X-Request-ID` and `X-Trace-ID` HTTP headers on `/v1/mcp`, and generates a `req_…` ID when none is supplied. Include the request ID when you [contact support](/guides/troubleshooting).

@@ -1,0 +1,154 @@
+---
+title: Audit
+description: MCP tools for reading your security audit events and protected action audit history.
+---
+
+Both tools are read-only and available on every plan. `audit:read` is off by default; select it when authorizing the agent. Both use [cursor pagination](/mcp/conventions#pagination): pass the same `limit` with the previous page's `meta.next_cursor`.
+
+| Tool | Access | Scope | REST equivalent |
+| --- | --- | --- | --- |
+| [`list_security_audit_events`](#list_security_audit_events) | Read | `audit:read` | `GET /audit/security-events` |
+| [`list_protected_action_audit_events`](#list_protected_action_audit_events) | Read | `audit:read` | `GET /audit/protected-action-events` |
+
+---
+
+### `list_security_audit_events`
+
+List your security audit events, such as sign-ins, sessions, security-setting changes, and agent authorizations, newest first.
+
+**Read** · `audit:read` · REST: [`GET /audit/security-events`](/api-reference/audit/list-security-audit-events)
+
+#### Parameters
+
+<ParamField body="limit" type="integer" default="50">
+  Events per page, 1–100.
+</ParamField>
+<ParamField body="cursor" type="string">
+  `meta.next_cursor` from the previous page. Omit for the first page.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "limit": 20 }
+```
+
+```json Result
+{
+  "data": [
+    {
+      "id": "secaud_01JEXAMPLE",
+      "time": "2026-12-21T04:20:00Z",
+      "event_type": "oauth_grant_revoked",
+      "summary": "Access for Codex was revoked.",
+      "actor": { "type": "web_session" },
+      "result": "allowed"
+    }
+  ],
+  "meta": {
+    "limit": 20,
+    "next_cursor": null,
+    "has_next": false,
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T04:30:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+See the REST reference for every event type.
+
+---
+
+### `list_protected_action_audit_events`
+
+List your protected exchange actions, newest first. A single action and a whole batch each count as one item; a batch keeps its commands in their original order with each command's result.
+
+**Read** · `audit:read` · REST: [`GET /audit/protected-action-events`](/api-reference/audit/list-protected-action-audit-events)
+
+#### Parameters
+
+<ParamField body="limit" type="integer" default="50">
+  Items per page, single actions and batches combined, 1–100.
+</ParamField>
+<ParamField body="cursor" type="string">
+  `meta.next_cursor` from the previous page. Omit for the first page.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "limit": 20 }
+```
+
+```json Result
+{
+  "data": [
+    {
+      "kind": "single",
+      "id": "act_31",
+      "time": "2026-12-21T04:29:00Z",
+      "actor": { "type": "open_api_key" },
+      "action_type": "order_cancel",
+      "status": "succeeded",
+      "account": { "id": "acc_01JEXAMPLE", "name": "Spot", "venue": "okx" },
+      "summary": { "symbol": "BTC/USDT", "venue_order_id": "1285317" },
+      "provider_reference_id": "1285317",
+      "failure_code": null,
+      "failure_message": null,
+      "stop_reason": null
+    },
+    {
+      "kind": "batch",
+      "id": "idem_batch_02",
+      "time": "2026-12-21T04:25:00Z",
+      "actor": { "type": "mcp_oauth" },
+      "batch_size": 2,
+      "result_counts": { "unknown": 1, "not_executed": 1 },
+      "items": [
+        {
+          "id": "act_21",
+          "position": 1,
+          "action_type": "order_cancel",
+          "status": "unknown",
+          "account": { "id": "acc_01JEXAMPLE", "name": "Spot", "venue": "okx" },
+          "summary": { "symbol": "BTC/USDT", "venue_order_id": "1285300" },
+          "provider_reference_id": null,
+          "failure_code": "provider_action_outcome_unknown",
+          "failure_message": "The exchange outcome could not be confirmed.",
+          "stop_reason": null
+        },
+        {
+          "id": "act_22",
+          "position": 2,
+          "action_type": "order_cancel",
+          "status": "not_executed",
+          "account": null,
+          "summary": null,
+          "provider_reference_id": null,
+          "failure_code": null,
+          "failure_message": null,
+          "stop_reason": "provider_outcome_unknown"
+        }
+      ]
+    }
+  ],
+  "meta": {
+    "limit": 20,
+    "next_cursor": null,
+    "has_next": false,
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T04:30:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+<ResponseField name="action_type" type="enum">
+  `order_create`, `order_cancel`, `order_cancel_all`, `order_amend`, or `internal_transfer`.
+</ResponseField>
+<ResponseField name="status" type="enum">
+  `pending`, `running`, `succeeded`, `failed`, `rejected`, `unknown`, or `not_executed`. `unknown` means the exchange outcome could not be confirmed; check the exchange before acting again. `not_executed` marks a batch command that was never sent, with the reason in `stop_reason`.
+</ResponseField>

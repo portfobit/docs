@@ -1,0 +1,50 @@
+---
+title: Protected actions
+description: Rules every MCP tool that acts on an exchange must follow, including confirmation, trading OTP, idempotency, and risk checks.
+---
+
+Protected actions are the only tools that act on your exchange: `place_order`, `cancel_order`, `cancel_all_orders`, `amend_order`, `start_internal_transfer`, and `execute_protected_batch`. Internal transfers move assets only between partitions of the same exchange account. Portfobit never supports withdrawals, transfers to external addresses, cross-exchange transfers, or P2P transfers.
+
+## Requirements
+
+Every protected action requires all of the following:
+
+| Requirement | Detail |
+| --- | --- |
+| Scope | `trade:write` for orders, `transfer:write` for internal transfers. Both are off by default. |
+| Plan | An active Plus or Pro subscription. |
+| Explicit confirmation | The agent collects every final parameter, shows the user a clear summary, and receives explicit confirmation before calling the tool once with exactly those parameters. |
+| Trading OTP | A current six-digit Google Authenticator code in `otp_code`, set up in Portfobit Web. |
+| `idempotency_key` | Required and supplied by the caller. The server does not generate one for protected actions. |
+| Exchange permission | The account's exchange API key must allow trading or transfers. |
+| Account status | The account must be enabled and `active` or `syncing`. |
+
+The server independently checks the subscription, account ownership, exchange permission, rate limits, and risk before it accepts the action.
+
+<Warning>
+Agents must never call a protected action without the user's confirmation, and must never ask the user to type the OTP into the chat. The OTP should come from a private input in the host application. OTP values are used once for validation and are never logged or stored.
+</Warning>
+
+## Results
+
+A protected action ends in one of two ways:
+
+- **Rejected before acceptance.** Invalid parameters, a missing or wrong OTP, a missing scope or plan, an exchange permission known to be missing, or a risk-policy block return a standard [tool error](/mcp/conventions#errors). Nothing is sent to the exchange.
+- **Accepted.** The tool returns the action with its `status`. If the exchange then rejects it, `data.status` is `failed`, `data.failure_code` is a stable Portfobit classification, and `data.failure_message` is a sanitized form of the exchange's error. Always read these fields; a successful tool call does not mean the exchange executed the action.
+
+Protected-action error codes include:
+
+| Code | Meaning |
+| --- | --- |
+| `trading_otp_required` | `otp_code` is missing. |
+| `trading_otp_invalid` | The code was rejected. Check that it is current and that the trading authenticator is enabled in Portfobit Web. Ask the user for a new code; do not reuse it. |
+| `provider_permission_denied` | The exchange credential does not allow this action. |
+| `risk_blocked` | Portfobit's pre-execution risk policy rejected the action. Details are in `risk`. Do not retry to get around it. |
+
+## Risk
+
+`risk` in a protected-action result is Portfobit's pre-execution admission decision. It is not the exchange's execution result. When no action-specific assessment applies, `risk.status` is `not_applicable` and `risk.level` is `unknown`, which does not mean low risk.
+
+## Audit
+
+Every protected action, including each command in a batch, is recorded. Review them in Portfobit Web or with `list_protected_action_audit_events` (requires `audit:read`).

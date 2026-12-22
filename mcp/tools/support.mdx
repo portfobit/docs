@@ -1,0 +1,61 @@
+---
+title: Support
+description: MCP tool for submitting a problem to Portfobit support.
+---
+
+| Tool | Access | Scope | REST equivalent |
+| --- | --- | --- | --- |
+| [`submit_support_problem`](#submit_support_problem) | Write | Any valid credential | `POST /support/problems` |
+
+---
+
+### `submit_support_problem`
+
+Submit a problem to Portfobit support. The problem is linked to the authenticated user.
+
+**Write** · Any valid credential · REST: [`POST /support/problems`](/api-reference/support/submit-a-support-problem)
+
+#### Parameters
+
+<ParamField body="problem" type="string" required>
+  Description of the problem, 10–5000 characters. Never include API keys, secrets, OTP codes, or other credentials.
+</ParamField>
+<ParamField body="full_name" type="string">
+  Contact name.
+</ParamField>
+<ParamField body="email" type="string">
+  Contact email.
+</ParamField>
+<ParamField body="phone_number" type="string">
+  Contact phone number.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{
+  "problem": "Binance account sync has failed since 08:00 UTC with an upstream error. Request ID req_01JEXAMPLE."
+}
+```
+
+```json Result
+{
+  "data": {
+    "id": "sup_01JEXAMPLE",
+    "status": "open",
+    "submitted_as": "authenticated",
+    "user_id": "usr_01JEXAMPLE",
+    "email": null,
+    "created_at": "2026-12-21T08:00:00Z",
+    "expected_response": "Portfobit_support_will_follow_up_if_more_information_is_needed"
+  },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+Include request IDs from failed calls in `problem` to help support investigate. Too many submissions in a short time return `problem_rate_limited`.

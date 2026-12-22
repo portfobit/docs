@@ -1,0 +1,138 @@
+---
+title: Context
+description: MCP tools for the current plan, capacity, granted scopes, and Portfobit service egress IPs.
+---
+
+These tools need any valid credential and no business scope.
+
+| Tool | Access | Scope | REST equivalent |
+| --- | --- | --- | --- |
+| [`get_current_user_context`](#get_current_user_context) | Read | Any valid credential | `GET /me` |
+| [`list_service_egress_ips`](#list_service_egress_ips) | Read | Any valid credential | `GET /service-egress-ips` |
+
+---
+
+### `get_current_user_context`
+
+Get the current plan, resource capacity, onboarding status, and granted scopes. Call it before an operation that may be gated so the agent can explain prerequisites up front.
+
+**Read** · Any valid credential · REST: [`GET /me`](/api-reference/context/get-the-current-authenticated-user-context)
+
+#### Parameters
+
+This tool takes no parameters. The current OAuth authorization or API key identifies the user.
+
+<CodeGroup>
+
+```json Arguments
+{}
+```
+
+```json Result
+{
+  "data": {
+    "onboarding_status": "configured_mcp",
+    "subscription": {
+      "current": {
+        "plan": "Free",
+        "status": "active",
+        "features": [],
+        "limits": {
+          "connected_accounts": {
+            "used": 2,
+            "limit": 3,
+            "available": 1,
+            "plan_limited": 0,
+            "can_create": true
+          },
+          "custom_portfolios": {
+            "used": 1,
+            "limit": 3,
+            "available": 2,
+            "plan_limited": 0,
+            "can_create": true
+          }
+        }
+      },
+      "latest_paid_entitlement": {
+        "plan": "Plus",
+        "status": "expired",
+        "expires_at": "2026-11-26T00:00:00Z"
+      },
+      "rewards": [
+        { "program": "marketing", "plan": "Plus", "awarded_months": 1 }
+      ]
+    },
+    "authorization": {
+      "credential_type": "mcp_oauth",
+      "scopes": ["account:read", "portfolio:read", "trade:write"]
+    }
+  },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+<ResponseField name="subscription.current" type="object">
+  The authoritative current entitlement: plan, status, enabled `features`, and account and portfolio capacity.
+</ResponseField>
+<ResponseField name="subscription.latest_paid_entitlement" type="object">
+  The current or most recent Plus or Pro period.
+</ResponseField>
+<ResponseField name="subscription.rewards" type="object[]">
+  Subscription months awarded, grouped by program and plan.
+</ResponseField>
+<ResponseField name="authorization.scopes" type="string[]">
+  The scopes granted to the current OAuth authorization or API key.
+</ResponseField>
+
+The result deliberately contains no user identity or credential metadata. It is not a pre-authorization: the tool you call next still enforces scope, plan, resource, OTP, exchange-permission, and risk checks, and its error is the final answer.
+
+---
+
+### `list_service_egress_ips`
+
+List the IP addresses Portfobit uses to call exchange APIs, so the user can add them to an exchange API key's IP allowlist.
+
+**Read** · Any valid credential · REST: [`GET /service-egress-ips`](/api-reference/accounts/list-service-egress-ip-addresses)
+
+#### Parameters
+
+This tool takes no parameters. It returns active IPs only.
+
+<CodeGroup>
+
+```json Arguments
+{}
+```
+
+```json Result
+{
+  "data": {
+    "purpose": "exchange_api",
+    "active_ips": [
+      {
+        "id": "eip_01JEXAMPLE",
+        "ip_address": "203.0.113.10",
+        "ip_version": "ipv4",
+        "region": "us-east-1",
+        "provider": "aws",
+        "activated_at": "2026-12-01T00:00:00Z",
+        "migration_status": "active"
+      }
+    ],
+    "deprecated_ips": [],
+    "last_updated_at": "2026-12-01T00:00:00Z"
+  },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z"
+  }
+}
+```
+
+</CodeGroup>

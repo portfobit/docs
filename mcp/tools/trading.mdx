@@ -1,0 +1,550 @@
+---
+title: Trading and transfers
+description: Protected MCP tools for placing, cancelling, and amending CEX orders, internal transfers within one exchange account, and ordered batches.
+---
+
+Every tool on this page is a protected action. Read [Protected actions](/mcp/protected-actions) first: each call needs the write scope, an active Plus or Pro subscription, the user's explicit confirmation of the final parameters, a current trading OTP in `otp_code`, and a caller-supplied `idempotency_key`.
+
+| Tool | Access | Scope | REST equivalent |
+| --- | --- | --- | --- |
+| [`place_order`](#place_order) | Protected | `trade:write` | `POST /accounts/{account_id}/orders` |
+| [`cancel_order`](#cancel_order) | Protected | `trade:write` | `DELETE /accounts/{account_id}/open-orders/{venue_order_id}` |
+| [`cancel_all_orders`](#cancel_all_orders) | Protected | `trade:write` | `DELETE /accounts/{account_id}/open-orders` |
+| [`amend_order`](#amend_order) | Protected | `trade:write` | `PATCH /accounts/{account_id}/open-orders/{venue_order_id}` |
+| [`start_internal_transfer`](#start_internal_transfer) | Protected | `transfer:write` | `POST /accounts/{account_id}/internal-transfers` |
+| [`execute_protected_batch`](#execute_protected_batch) | Protected | Union of the commands' scopes | — |
+
+All require Plus or Pro.
+
+## The action result
+
+Single protected actions return an action record:
+
+| Field | Description |
+| --- | --- |
+| `id` | Action ID (`act_…`). |
+| `action_type` | `order_create`, `order_cancel`, `order_cancel_all`, `order_amend`, or `internal_transfer`. |
+| `status` | The action's state. `failed` means the exchange rejected an accepted action. |
+| `action_summary` | The final parameters that were sent. |
+| `provider_reference_id` | The exchange's order or transfer ID, when available. |
+| `failure_code`, `failure_message` | Why an accepted action failed, or `null`. `failure_message` is the sanitized exchange error. |
+| `risk` | Portfobit's pre-execution risk decision. Not the exchange result. |
+| `requested_at`, `completed_at` | When the action was requested and finished. |
+
+## Order types
+
+`type` accepts `limit` and `market`. `price` is required for `limit` orders. Some exchanges or markets do not support `market` orders. Trigger, stop-loss, take-profit, trailing, post-only, and time-in-force options, and raw exchange parameters, are not accepted. `reduce_only` is accepted, and is rejected where the exchange does not support it.
+
+Order tools identify existing orders by the exchange's `venue_order_id`, from [`list_open_orders`](/mcp/tools/activity-history#list_open_orders). Never use a Portfobit `ord_…` history ID.
+
+---
+
+### `place_order`
+
+Place an order on a connected exchange.
+
+**Protected** · `trade:write` · Plus or Pro · REST: [`POST /accounts/{account_id}/orders`](/api-reference/trading/place-an-order)
+
+Before calling, show the user the final account, symbol, side, type, amount, price, and `reduce_only`, and get explicit confirmation.
+
+#### Parameters
+
+<ParamField body="account_id" type="string" required>
+  Account ID.
+</ParamField>
+<ParamField body="symbol" type="string" required>
+  Unified symbol, such as `BTC/USDT`.
+</ParamField>
+<ParamField body="side" type="enum" required>
+  `buy` or `sell`.
+</ParamField>
+<ParamField body="type" type="string" required>
+  `limit` or `market`.
+</ParamField>
+<ParamField body="amount" type="decimal string" required>
+  Order amount.
+</ParamField>
+<ParamField body="price" type="decimal string">
+  Limit price. Required for `limit` orders.
+</ParamField>
+<ParamField body="reduce_only" type="boolean" default="false">
+  Only reduce an existing position.
+</ParamField>
+<ParamField body="client_order_id" type="string">
+  Your own order ID, passed to the exchange.
+</ParamField>
+<ParamField body="otp_code" type="string" required>
+  Current trading OTP. Never store or repeat it.
+</ParamField>
+<ParamField body="idempotency_key" type="string" required>
+  Stable key for this confirmed action.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{
+  "account_id": "acc_01JEXAMPLE",
+  "symbol": "BTC/USDT",
+  "side": "buy",
+  "type": "limit",
+  "amount": "0.1",
+  "price": "60000",
+  "otp_code": "<OTP_FROM_PRIVATE_INPUT>",
+  "idempotency_key": "order-btc-buy-01"
+}
+```
+
+```json Result
+{
+  "data": {
+    "id": "act_01JEXAMPLE",
+    "action_type": "order_create",
+    "status": "succeeded",
+    "action_summary": {
+      "account_id": "acc_01JEXAMPLE",
+      "venue": "binance",
+      "symbol": "BTC/USDT",
+      "side": "buy",
+      "type": "limit",
+      "amount": "0.1",
+      "price": "60000",
+      "reduce_only": false
+    },
+    "provider_reference_id": "12345",
+    "failure_code": null,
+    "failure_message": null,
+    "risk": {
+      "status": "available",
+      "level": "low",
+      "model_version": "risk_v1",
+      "as_of": "2026-12-21T08:05:00Z",
+      "reasons": [],
+      "metrics": { "gross_exposure": "0" }
+    },
+    "requested_at": "2026-12-21T08:05:00Z",
+    "completed_at": "2026-12-21T08:05:01Z"
+  },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:05:01Z"
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### `cancel_order`
+
+Cancel one open order.
+
+**Protected** · `trade:write` · Plus or Pro · REST: [`DELETE /accounts/{account_id}/open-orders/{venue_order_id}`](/api-reference/trading/cancel-one-live-open-order)
+
+Before calling, show the user the account, `venue_order_id`, and symbol when known.
+
+#### Parameters
+
+<ParamField body="account_id" type="string" required>
+  Account ID.
+</ParamField>
+<ParamField body="venue_order_id" type="string" required>
+  The exchange's order ID.
+</ParamField>
+<ParamField body="symbol" type="string">
+  Unified symbol, for exchanges that require it.
+</ParamField>
+<ParamField body="client_order_id" type="string">
+  Your own ID for the cancellation request.
+</ParamField>
+<ParamField body="otp_code" type="string" required>
+  Current trading OTP.
+</ParamField>
+<ParamField body="idempotency_key" type="string" required>
+  Stable key for this confirmed action.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{
+  "account_id": "acc_01JEXAMPLE",
+  "venue_order_id": "12345",
+  "symbol": "BTC/USDT",
+  "otp_code": "<OTP_FROM_PRIVATE_INPUT>",
+  "idempotency_key": "cancel-12345"
+}
+```
+
+```json Result
+{
+  "data": {
+    "id": "act_01JEXAMPLE",
+    "action_type": "order_cancel",
+    "status": "succeeded",
+    "action_summary": {
+      "account_id": "acc_01JEXAMPLE",
+      "venue": "binance",
+      "venue_order_id": "12345",
+      "symbol": "BTC/USDT"
+    },
+    "provider_reference_id": "12345",
+    "failure_code": null,
+    "failure_message": null,
+    "risk": { "status": "not_applicable", "level": "unknown", "model_version": null, "as_of": null, "reasons": [], "metrics": { "gross_exposure": null } },
+    "requested_at": "2026-12-21T08:05:00Z",
+    "completed_at": "2026-12-21T08:05:01Z"
+  },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:05:01Z"
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### `cancel_all_orders`
+
+Cancel every open order for one symbol on one account, using the exchange's native cancel-all.
+
+**Protected** · `trade:write` · Plus or Pro · REST: [`DELETE /accounts/{account_id}/open-orders`](/api-reference/trading/cancel-all-live-open-orders-for-one-market)
+
+Before calling, show the user the account, venue when known, symbol, and that **all open orders for this symbol** will be cancelled.
+
+#### Parameters
+
+<ParamField body="account_id" type="string" required>
+  Account ID.
+</ParamField>
+<ParamField body="symbol" type="string" required>
+  Unified symbol. Cancelling across all symbols of an account is not supported.
+</ParamField>
+<ParamField body="otp_code" type="string" required>
+  Current trading OTP.
+</ParamField>
+<ParamField body="idempotency_key" type="string" required>
+  Stable key for this confirmed action.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{
+  "account_id": "acc_01JEXAMPLE",
+  "symbol": "BTC/USDT",
+  "otp_code": "<OTP_FROM_PRIVATE_INPUT>",
+  "idempotency_key": "cancel-all-btc-usdt"
+}
+```
+
+```json Result
+{
+  "data": {
+    "id": "act_01JEXAMPLE",
+    "action_type": "order_cancel_all",
+    "status": "succeeded",
+    "action_summary": {
+      "account_id": "acc_01JEXAMPLE",
+      "venue": "binance",
+      "symbol": "BTC/USDT",
+      "scope": "symbol_open_orders"
+    },
+    "provider_reference_id": null,
+    "failure_code": null,
+    "failure_message": null,
+    "risk": { "status": "not_applicable", "level": "unknown", "model_version": null, "as_of": null, "reasons": [], "metrics": { "gross_exposure": null } },
+    "requested_at": "2026-12-21T08:05:00Z",
+    "completed_at": "2026-12-21T08:05:01Z"
+  },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:05:01Z"
+  }
+}
+```
+
+</CodeGroup>
+
+If the exchange has no native cancel-all, the tool returns `cancel_all_orders_unsupported`. It never falls back to cancelling orders one by one.
+
+---
+
+### `amend_order`
+
+Change an open order in place, using the exchange's native amend.
+
+**Protected** · `trade:write` · Plus or Pro · REST: [`PATCH /accounts/{account_id}/open-orders/{venue_order_id}`](/api-reference/trading/natively-amend-one-live-order)
+
+Pass the complete final order, not just the changed fields. Before calling, show the user the `venue_order_id` and the full final order.
+
+#### Parameters
+
+<ParamField body="account_id" type="string" required>
+  Account ID.
+</ParamField>
+<ParamField body="venue_order_id" type="string" required>
+  The exchange's order ID.
+</ParamField>
+<ParamField body="symbol" type="string" required>
+  Unified symbol.
+</ParamField>
+<ParamField body="side" type="enum" required>
+  `buy` or `sell`.
+</ParamField>
+<ParamField body="type" type="string" required>
+  `limit` or `market`.
+</ParamField>
+<ParamField body="amount" type="decimal string" required>
+  Final amount.
+</ParamField>
+<ParamField body="price" type="decimal string">
+  Final price. Required for `limit` orders.
+</ParamField>
+<ParamField body="reduce_only" type="boolean">
+  Final reduce-only setting.
+</ParamField>
+<ParamField body="client_order_id" type="string">
+  Your own order ID, passed to the exchange.
+</ParamField>
+<ParamField body="otp_code" type="string" required>
+  Current trading OTP.
+</ParamField>
+<ParamField body="idempotency_key" type="string" required>
+  Stable key for this confirmed action.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{
+  "account_id": "acc_01JEXAMPLE",
+  "venue_order_id": "12345",
+  "symbol": "BTC/USDT",
+  "side": "buy",
+  "type": "limit",
+  "amount": "0.1",
+  "price": "59500",
+  "otp_code": "<OTP_FROM_PRIVATE_INPUT>",
+  "idempotency_key": "amend-12345-59500"
+}
+```
+
+```json Result
+{
+  "data": {
+    "id": "act_01JEXAMPLE",
+    "action_type": "order_amend",
+    "status": "succeeded",
+    "action_summary": {
+      "account_id": "acc_01JEXAMPLE",
+      "venue": "binance",
+      "venue_order_id": "12345",
+      "symbol": "BTC/USDT",
+      "side": "buy",
+      "type": "limit",
+      "amount": "0.1",
+      "price": "59500",
+      "reduce_only": false
+    },
+    "provider_reference_id": "12345",
+    "failure_code": null,
+    "failure_message": null,
+    "risk": { "status": "available", "level": "low", "model_version": "risk_v1", "as_of": "2026-12-21T08:05:00Z", "reasons": [], "metrics": { "gross_exposure": "0" } },
+    "requested_at": "2026-12-21T08:05:00Z",
+    "completed_at": "2026-12-21T08:05:01Z"
+  },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:05:01Z"
+  }
+}
+```
+
+</CodeGroup>
+
+If the exchange connection cannot amend natively, the tool returns `order_amend_unsupported`. It never falls back to cancel-and-replace.
+
+---
+
+### `start_internal_transfer`
+
+Move an asset between partitions of the same exchange account, such as from spot to perpetuals.
+
+**Protected** · `transfer:write` · Plus or Pro · REST: [`POST /accounts/{account_id}/internal-transfers`](/api-reference/trading/start-an-internal-cex-transfer)
+
+<Warning>
+This tool cannot withdraw, send to an external address, move assets to another exchange, or make P2P transfers. It accepts no address, network, or recipient.
+</Warning>
+
+#### Parameters
+
+<ParamField body="account_id" type="string" required>
+  Account ID.
+</ParamField>
+<ParamField body="from_account_type" type="string" required>
+  Source partition, such as `spot`.
+</ParamField>
+<ParamField body="to_account_type" type="string" required>
+  Destination partition, such as `swap`.
+</ParamField>
+<ParamField body="asset" type="string" required>
+  Asset code, such as `USDT`.
+</ParamField>
+<ParamField body="amount" type="decimal string" required>
+  Amount to move.
+</ParamField>
+<ParamField body="client_order_id" type="string">
+  Your own transfer ID, passed to the exchange.
+</ParamField>
+<ParamField body="otp_code" type="string" required>
+  Current trading OTP.
+</ParamField>
+<ParamField body="idempotency_key" type="string" required>
+  Stable key for this confirmed action.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{
+  "account_id": "acc_01JEXAMPLE",
+  "from_account_type": "spot",
+  "to_account_type": "swap",
+  "asset": "USDT",
+  "amount": "100",
+  "otp_code": "<OTP_FROM_PRIVATE_INPUT>",
+  "idempotency_key": "transfer-usdt-spot-swap-01"
+}
+```
+
+```json Result
+{
+  "data": {
+    "id": "act_01JEXAMPLE",
+    "action_type": "internal_transfer",
+    "status": "succeeded",
+    "action_summary": {
+      "account_id": "acc_01JEXAMPLE",
+      "venue": "binance",
+      "from_account_type": "spot",
+      "to_account_type": "swap",
+      "asset": "USDT",
+      "amount": "100"
+    },
+    "provider_reference_id": "transfer_123",
+    "failure_code": null,
+    "failure_message": null,
+    "risk": { "status": "available", "level": "low", "model_version": "risk_v1", "as_of": "2026-12-21T08:05:00Z", "reasons": [], "metrics": { "gross_exposure": "0" } },
+    "requested_at": "2026-12-21T08:05:00Z",
+    "completed_at": "2026-12-21T08:05:01Z"
+  },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:05:01Z"
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### `execute_protected_batch`
+
+Run 1–5 protected commands in order with a single confirmation and a single OTP.
+
+**Protected** · The union of the commands' scopes (`trade:write` for orders, `transfer:write` for transfers) · Plus or Pro
+
+Before calling, show the user every command in order with its exact parameters and effect, and explain that the batch continues past a clear failure but stops if an outcome is unknown. Get one confirmation for the whole batch. Changing any command or the order requires a new confirmation.
+
+#### Parameters
+
+<ParamField body="commands" type="object[]" required>
+  1–5 commands, executed in array order.
+  <Expandable title="properties">
+    <ParamField body="method" type="enum" required>
+      `place_order`, `cancel_order`, `cancel_all_orders`, `amend_order`, or `start_internal_transfer`.
+    </ParamField>
+    <ParamField body="params" type="object" required>
+      The same parameters as the single tool, without `otp_code` and `idempotency_key`. `symbol` is required for `cancel_order` in a batch.
+    </ParamField>
+  </Expandable>
+</ParamField>
+<ParamField body="otp_code" type="string" required>
+  One current trading OTP for the whole batch.
+</ParamField>
+<ParamField body="idempotency_key" type="string" required>
+  One key for the whole batch. Commands have no keys of their own.
+</ParamField>
+
+Commands cannot reference each other's results. Every parameter, including order IDs, must be known before the call. Commands can target different accounts you own.
+
+<CodeGroup>
+
+```json Arguments
+{
+  "commands": [
+    { "method": "cancel_order", "params": { "account_id": "acc_01JEXAMPLE", "venue_order_id": "12347", "symbol": "BTC/USDT" } },
+    { "method": "amend_order", "params": { "account_id": "acc_01JEXAMPLE", "venue_order_id": "12348", "symbol": "SOL/USDT", "side": "sell", "type": "limit", "amount": "2", "price": "180" } }
+  ],
+  "otp_code": "<OTP_FROM_PRIVATE_INPUT>",
+  "idempotency_key": "batch-2026-12-21-01"
+}
+```
+
+```json Result
+{
+  "data": {
+    "batch_id": "idem_batch_02",
+    "status": "completed",
+    "results": [
+      {
+        "method": "cancel_order",
+        "status": "succeeded",
+        "data": {
+          "id": "act_04",
+          "action_type": "order_cancel",
+          "status": "succeeded",
+          "action_summary": { "account_id": "acc_01JEXAMPLE", "venue": "okx", "venue_order_id": "12347", "symbol": "BTC/USDT" },
+          "provider_reference_id": "12347",
+          "failure_code": null,
+          "failure_message": null,
+          "risk": { "status": "not_applicable", "level": "unknown" },
+          "requested_at": "2026-12-21T08:10:00Z",
+          "completed_at": "2026-12-21T08:10:01Z"
+        }
+      },
+      {
+        "method": "amend_order",
+        "status": "error",
+        "error": {
+          "code": "order_amend_unsupported",
+          "message": "This exchange connection does not support native order amendments."
+        }
+      }
+    ]
+  },
+  "meta": { "request_id": "req_01JEXAMPLE", "generated_at": "2026-12-21T08:10:02Z" }
+}
+```
+
+</CodeGroup>
+
+`data.status` is `completed` when every command was processed, including clear failures, or `stopped` when the batch stopped early. `results` has one entry per command, in the same order:
+
+| `results[].status` | Payload | Meaning |
+| --- | --- | --- |
+| `succeeded` | `data` | The action succeeded. The batch continues. |
+| `error` | `data` or `error` | The action failed at the exchange (`data` with `failure_*`) or was rejected before acceptance (`error`). The batch continues. |
+| `unknown` | `data` | The exchange outcome could not be confirmed (`failure_code: provider_action_outcome_unknown`). The batch stops. |
+| `not_executed` | `error` | Never sent because the batch stopped. `error.code` is `batch_stopped`; `details.reason` is `provider_outcome_unknown`, `authorization_changed`, or `execution_deadline_exceeded`. |
+
+Report each result against its original command. If the whole batch is rejected before any command runs, for example because of a wrong OTP, the tool returns a result with `isError: true` and the error in `structuredContent.error`. Resubmitting an accepted key returns `idempotency_conflict`.
+
+<Warning>
+If the connection drops, times out, or the response cannot be read, treat the batch outcome as unknown. Check open orders, the exchange, or `list_protected_action_audit_events` before doing anything else, and do not resend with a new key.
+</Warning>

@@ -1,0 +1,724 @@
+---
+title: Accounts
+description: MCP tools for exchange connectors, account connections, synchronization, balances, summaries, and positions.
+---
+
+Account tools connect crypto CEX accounts and read their synchronized snapshots. Balances, summaries, and positions come from the latest completed sync. Use [`start_account_sync`](#start_account_sync) to refresh them.
+
+| Tool | Access | Scope | REST equivalent |
+| --- | --- | --- | --- |
+| [`list_account_connectors`](#list_account_connectors) | Read | Any valid credential | `GET /account-connectors` |
+| [`list_accounts`](#list_accounts) | Read | `account:read` | `GET /accounts` |
+| [`get_account`](#get_account) | Read | `account:read` | `GET /accounts/{account_id}` |
+| [`create_account_connection`](#create_account_connection) | Write | `account:write` | `POST /accounts` |
+| [`update_account`](#update_account) | Write | `account:write` | `PATCH /accounts/{account_id}` |
+| [`delete_account`](#delete_account) | Web-only | `account:write` | — |
+| [`start_account_sync`](#start_account_sync) | Write | `account:write` | `POST /accounts/{account_id}/syncs` |
+| [`start_accounts_sync`](#start_accounts_sync) | Write | `account:write` | `POST /accounts/syncs` |
+| [`get_sync`](#get_sync) | Read | `account:read` | `GET /syncs/{sync_id}` |
+| [`list_account_balances`](#list_account_balances) | Read | `account:read` | `GET /accounts/{account_id}/balances` |
+| [`get_account_summary`](#get_account_summary) | Read | `account:read` | `GET /accounts/{account_id}/summary` |
+| [`list_account_positions`](#list_account_positions) | Read | `account:read` | `GET /accounts/{account_id}/positions` |
+
+## The Account object
+
+`list_accounts`, `get_account`, and `update_account` return Account objects.
+
+```json
+{
+  "id": "acc_01JEXAMPLE",
+  "connector_id": "con_binance",
+  "name": "Binance Account",
+  "venue": "binance",
+  "market_type": "crypto",
+  "tags": ["Prod"],
+  "portfolio_ids": ["pf_01JEXAMPLE"],
+  "portfolios": [{ "id": "pf_01JEXAMPLE", "name": "Core" }],
+  "api_key_masked": "****1234",
+  "requested_permissions": { "read": true, "trade": false, "transfer": false, "withdraw": false },
+  "permission_status": "verified",
+  "permission_issue_code": null,
+  "inspectable_permissions": ["read", "trade", "transfer", "withdraw"],
+  "status": "active",
+  "subscription_access": "available",
+  "error_message": null,
+  "value": "26206.5142027852",
+  "currency": "USD",
+  "last_synced_at": "2026-12-21T04:53:37.193Z",
+  "created_at": "2026-12-01T00:00:00Z",
+  "updated_at": "2026-12-21T04:53:37Z"
+}
+```
+
+<ResponseField name="status" type="enum">
+  `active`, `syncing`, `error`, `expired`, or `disabled`.
+</ResponseField>
+<ResponseField name="subscription_access" type="enum">
+  `available`, or `plan_limited` after a plan downgrade. A `plan_limited` account appears in `list_accounts` and can still be synced, but its data cannot be read or used as a portfolio source; those calls return `resource_plan_limited`.
+</ResponseField>
+<ResponseField name="requested_permissions" type="object">
+  The exchange API key permissions the user declared. They act as an execution switch: a protected action needs the matching declared permission. `withdraw` is recorded only to detect over-broad keys.
+</ResponseField>
+<ResponseField name="permission_status" type="enum">
+  `unknown`, `checking`, `verified`, `partially_verified`, `unverified`, `mismatch`, `invalid`, or `check_failed`.
+
+  - `partially_verified`: every permission the exchange lets Portfobit inspect matches the declaration, but the exchange does not expose all four. This is a coverage limitation, not a credential problem. Do not suggest deleting, recreating, or broadening the key because of it.
+  - `mismatch` with `permission_issue_code: "permissions_too_broad"`: the key grants more than declared. Tell the user to narrow its permissions on the exchange.
+</ResponseField>
+<ResponseField name="inspectable_permissions" type="string[]">
+  The permissions the last check could inspect. It does not mean the key has them.
+</ResponseField>
+
+---
+
+### `list_account_connectors`
+
+List the exchanges you can connect and the credential fields each one needs.
+
+**Read** · Any valid credential · REST: [`GET /account-connectors`](/api-reference/accounts/list-supported-crypto-cex-connectors)
+
+#### Parameters
+
+<ParamField body="status" type="enum">
+  `available`, `coming_soon`, `disabled`, or `all`.
+</ParamField>
+<ParamField body="market_type" type="enum" default="crypto">
+  Always `crypto`.
+</ParamField>
+<ParamField body="limit" type="integer" default="50">
+  1–100.
+</ParamField>
+<ParamField body="offset" type="integer" default="0">
+  Zero or greater.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "status": "available" }
+```
+
+```json Result
+{
+  "data": [
+    {
+      "id": "con_binance",
+      "venue": "binance",
+      "market_type": "crypto",
+      "status": "available",
+      "credential_fields": ["api_key", "api_secret"],
+      "permission_check_supported": true,
+      "inspectable_permissions": ["read", "trade", "transfer", "withdraw"],
+      "sync_supported": true
+    }
+  ],
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z",
+    "total": 1,
+    "limit": 50,
+    "offset": 0,
+    "has_next": false
+  }
+}
+```
+
+</CodeGroup>
+
+`inspectable_permissions` lists the permissions Portfobit can check for that exchange. Any other permission stays `unknown`: it does not block read-only syncs, and a declared trade or transfer permission is left to the exchange to verify.
+
+---
+
+### `list_accounts`
+
+List your connected accounts with a portfolio-wide summary.
+
+**Read** · `account:read` · REST: [`GET /accounts`](/api-reference/accounts/list-cex-account-connections)
+
+#### Parameters
+
+<ParamField body="query" type="string">
+  Search by account name or venue.
+</ParamField>
+<ParamField body="tag" type="string">
+  Filter by account tag.
+</ParamField>
+<ParamField body="venue" type="string">
+  Filter by venue, such as `binance`.
+</ParamField>
+<ParamField body="market_type" type="enum" default="crypto">
+  Always `crypto`.
+</ParamField>
+<ParamField body="status" type="enum">
+  `active`, `syncing`, `error`, `expired`, or `disabled`.
+</ParamField>
+<ParamField body="include_portfolios" type="boolean">
+  Include the portfolios each account belongs to.
+</ParamField>
+<ParamField body="limit" type="integer" default="50">
+  1–100.
+</ParamField>
+<ParamField body="offset" type="integer" default="0">
+  Zero or greater.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "status": "active", "include_portfolios": true }
+```
+
+```json Result
+{
+  "data": [{ "id": "acc_01JEXAMPLE", "name": "Binance Account", "...": "Account object" }],
+  "summary": {
+    "active_connections": 1,
+    "total_accounts": 1,
+    "total_value_synced": "26206.5142027852",
+    "currency": "USD",
+    "sync_status": "synced",
+    "last_synced_at": "2026-12-21T04:53:37.193Z"
+  },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z",
+    "total": 1,
+    "limit": 50,
+    "offset": 0,
+    "has_next": false
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### `get_account`
+
+Get one account.
+
+**Read** · `account:read` · REST: [`GET /accounts/{account_id}`](/api-reference/accounts/get-an-account-connection)
+
+#### Parameters
+
+<ParamField body="account_id" type="string" required>
+  Account ID.
+</ParamField>
+<ParamField body="include_portfolios" type="boolean">
+  Include the portfolios the account belongs to.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "account_id": "acc_01JEXAMPLE" }
+```
+
+```json Result
+{
+  "data": { "id": "acc_01JEXAMPLE", "name": "Binance Account", "...": "Account object" },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### `create_account_connection`
+
+Connect an exchange account and queue its first sync. Credentials are forwarded once and never returned.
+
+**Write** · `account:write` · REST: [`POST /accounts`](/api-reference/accounts/create-a-cex-account-connection)
+
+<Warning>
+Do not ask the user to paste exchange credentials into the chat. See [Connect your first account](/guides/connect-your-first-account) for the safe entry options.
+</Warning>
+
+#### Parameters
+
+<ParamField body="name" type="string" required>
+  Display name for the account.
+</ParamField>
+<ParamField body="connector_id" type="string" required>
+  A connector ID from `list_account_connectors`.
+</ParamField>
+<ParamField body="credentials" type="object" required>
+  The exchange API credentials. Fill the fields listed in the connector's `credential_fields`.
+  <Expandable title="properties">
+    <ParamField body="api_key" type="string" required>
+      Exchange API key.
+    </ParamField>
+    <ParamField body="api_secret" type="string">
+      Exchange API secret.
+    </ParamField>
+    <ParamField body="passphrase" type="string">
+      Passphrase, for exchanges that require one.
+    </ParamField>
+  </Expandable>
+</ParamField>
+<ParamField body="requested_permissions" type="object" default='{"read": true, "trade": false, "transfer": false, "withdraw": false}'>
+  The permissions enabled on the exchange API key. `withdraw` must be `false`; it is used only to detect over-broad keys.
+</ParamField>
+<ParamField body="tags" type="string[]">
+  Account tags.
+</ParamField>
+<ParamField body="portfolio_ids" type="string[]">
+  Portfolios to add the account to.
+</ParamField>
+<ParamField body="idempotency_key" type="string">
+  Recommended for safe retries. See [Idempotency](/mcp/conventions#idempotency).
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{
+  "name": "Binance Account",
+  "connector_id": "con_binance",
+  "credentials": { "api_key": "<EXCHANGE_API_KEY>", "api_secret": "<EXCHANGE_API_SECRET>" },
+  "requested_permissions": { "read": true, "trade": false, "transfer": false, "withdraw": false },
+  "idempotency_key": "connect-binance-01"
+}
+```
+
+```json Result
+{
+  "data": {
+    "id": "acc_01JEXAMPLE",
+    "name": "Binance Account",
+    "venue": "binance",
+    "market_type": "crypto",
+    "subscription_access": "available",
+    "sync": {
+      "id": "sync_01JEXAMPLE",
+      "account_id": "acc_01JEXAMPLE",
+      "trigger_type": "on_create",
+      "status": "queued"
+    }
+  },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+Poll `data.sync.id` with [`get_sync`](#get_sync). Exceeding the plan's account capacity returns `plan_limit_reached`.
+
+---
+
+### `update_account`
+
+Replace an account's tags. Renaming an account is Web-only for safety.
+
+**Write** · `account:write` · REST: [`PATCH /accounts/{account_id}`](/api-reference/accounts/replace-account-tags)
+
+#### Parameters
+
+<ParamField body="account_id" type="string" required>
+  Account ID.
+</ParamField>
+<ParamField body="tags" type="string[]">
+  The complete new tag list. `[]` clears all tags. Case is preserved.
+</ParamField>
+<ParamField body="name" type="string">
+  Not supported. Supplying it fails with `account_name_web_only`, even together with `tags`, and nothing is updated.
+</ParamField>
+<ParamField body="idempotency_key" type="string">
+  Optional key for safe retries.
+</ParamField>
+
+Calling the tool without `tags` returns `invalid_tool_input`.
+
+<CodeGroup>
+
+```json Arguments
+{ "account_id": "acc_01JEXAMPLE", "tags": ["Prod", "Core"] }
+```
+
+```json Result
+{
+  "data": { "id": "acc_01JEXAMPLE", "tags": ["Prod", "Core"], "...": "Account object" },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### `delete_account`
+
+Always fails. Deleting an account is Web-only for safety; this tool exists so agents can discover that and direct the user to Portfobit Web.
+
+**Web-only** · `account:write`
+
+#### Parameters
+
+<ParamField body="account_id" type="string" required>
+  Account ID.
+</ParamField>
+<ParamField body="idempotency_key" type="string">
+  Accepted for client compatibility.
+</ParamField>
+
+The call returns `account_delete_web_only`. It does not delete the account, revoke its credentials, or remove it from portfolios.
+
+---
+
+### `start_account_sync`
+
+Queue a read-only snapshot sync for one account.
+
+**Write** · `account:write` · REST: [`POST /accounts/{account_id}/syncs`](/api-reference/accounts/start-synchronization-for-one-account)
+
+#### Parameters
+
+<ParamField body="account_id" type="string" required>
+  Account ID.
+</ParamField>
+<ParamField body="idempotency_key" type="string">
+  Recommended for safe retries.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "account_id": "acc_01JEXAMPLE", "idempotency_key": "sync-acc-01" }
+```
+
+```json Result
+{
+  "data": {
+    "id": "sync_01JEXAMPLE",
+    "account_id": "acc_01JEXAMPLE",
+    "trigger_type": "manual",
+    "status": "queued"
+  },
+  "message": "Read-only portfolio snapshot queued.",
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z",
+    "sync_quota": { "limit": 20, "remaining": 19 }
+  }
+}
+```
+
+</CodeGroup>
+
+`meta.sync_quota` reports the remaining manual syncs. When it is exhausted the tool returns `sync_rate_limited`. Syncs are allowed for `plan_limited` accounts. See [Sync and data freshness](/guides/sync-and-data-freshness).
+
+---
+
+### `start_accounts_sync`
+
+Queue read-only snapshot syncs for all of your eligible accounts.
+
+**Write** · `account:write` · REST: [`POST /accounts/syncs`](/api-reference/accounts/start-synchronization-for-all-eligible-accounts)
+
+#### Parameters
+
+<ParamField body="idempotency_key" type="string">
+  Recommended for safe retries.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "idempotency_key": "sync-all-01" }
+```
+
+```json Result
+{
+  "data": [
+    {
+      "id": "sync_01JEXAMPLE",
+      "account_id": "acc_01JEXAMPLE",
+      "trigger_type": "manual_batch",
+      "status": "queued"
+    }
+  ],
+  "message": "Read-only portfolio snapshots queued.",
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z",
+    "sync_quota": { "limit": 20, "remaining": 18 }
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### `get_sync`
+
+Get the status of a sync run.
+
+**Read** · `account:read` · REST: [`GET /syncs/{sync_id}`](/api-reference/accounts/get-synchronization-status)
+
+#### Parameters
+
+<ParamField body="sync_id" type="string" required>
+  Sync run ID returned by `create_account_connection` or a sync tool.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "sync_id": "sync_01JEXAMPLE" }
+```
+
+```json Result
+{
+  "data": {
+    "id": "sync_01JEXAMPLE",
+    "account_id": "acc_01JEXAMPLE",
+    "trigger_type": "manual",
+    "status": "succeeded",
+    "started_at": "2026-12-21T04:53:34Z",
+    "finished_at": "2026-12-21T04:53:37Z",
+    "balance_count": 797,
+    "position_count": 0,
+    "order_count": 0,
+    "trade_count": 0,
+    "ledger_entry_count": 0,
+    "transaction_count": 0,
+    "error_code": "",
+    "error_message": "",
+    "created_at": "2026-12-21T04:53:34Z",
+    "updated_at": "2026-12-21T04:53:37Z"
+  },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### `list_account_balances`
+
+List an account's balances from its latest sync, valued in a fiat currency.
+
+**Read** · `account:read` · REST: [`GET /accounts/{account_id}/balances`](/api-reference/accounts/list-account-balances)
+
+#### Parameters
+
+<ParamField body="account_id" type="string" required>
+  Account ID.
+</ParamField>
+<ParamField body="asset" type="string">
+  Asset symbol, such as `BTC`.
+</ParamField>
+<ParamField body="asset_location" type="enum">
+  `trading`, `earn_flexible`, `earn_locked`, `staking`, `funding`, `derivatives_linear`, or `derivatives_inverse`. `funding` is the Binance Funding Wallet or OKX Funding Account, not perpetual funding fees.
+</ParamField>
+<ParamField body="min_value" type="decimal string">
+  Minimum value, such as `"10"`.
+</ParamField>
+<ParamField body="value_currency" type="string">
+  Valuation currency, such as `USD`.
+</ParamField>
+<ParamField body="include_zero" type="boolean">
+  Include zero balances.
+</ParamField>
+<ParamField body="limit" type="integer" default="50">
+  1–100.
+</ParamField>
+<ParamField body="offset" type="integer" default="0">
+  Zero or greater.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "account_id": "acc_01JEXAMPLE", "asset": "BTC" }
+```
+
+```json Result
+{
+  "data": [
+    {
+      "account_id": "acc_01JEXAMPLE",
+      "venue": "binance",
+      "market_type": "crypto",
+      "asset": "BTC",
+      "asset_location": "trading",
+      "free": "0.30673296",
+      "used": "0",
+      "total": "0.30673296",
+      "debt": null,
+      "price": "65442.87",
+      "value": "20073.4852259952",
+      "value_currency": "USD",
+      "as_of": "2026-12-21T04:53:34.927Z",
+      "price_as_of": "2026-12-21T04:53:37.163Z"
+    }
+  ],
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z",
+    "total": 1,
+    "limit": 50,
+    "offset": 0,
+    "has_next": false
+  }
+}
+```
+
+</CodeGroup>
+
+The same asset can appear once per location. `debt` is the exchange-reported debt for `trading` balances and `null` elsewhere or when not reported.
+
+---
+
+### `get_account_summary`
+
+Get an account's equity, wallet balance, unrealized P&L, and risk.
+
+**Read** · `account:read` · REST: [`GET /accounts/{account_id}/summary`](/api-reference/accounts/get-account-equity-and-risk-summary)
+
+#### Parameters
+
+<ParamField body="account_id" type="string" required>
+  Account ID.
+</ParamField>
+<ParamField body="currency" type="enum" default="USD">
+  Target fiat currency. Only `USD` is supported; omit it or pass `USD`. Stablecoins and other crypto assets are not accepted. Any other value returns `unsupported_currency`.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "account_id": "acc_01JEXAMPLE" }
+```
+
+```json Result
+{
+  "data": {
+    "account_id": "acc_01JEXAMPLE",
+    "venue": "binance",
+    "market_type": "crypto",
+    "currency": "USD",
+    "equity": "26206.5142027852",
+    "wallet_balance": "0",
+    "unrealized_pnl": "0",
+    "risk": {
+      "status": "available",
+      "level": "low",
+      "model_version": "risk_v1",
+      "as_of": "2026-12-21T04:53:36.787Z",
+      "reasons": [],
+      "metrics": {
+        "gross_exposure": "0",
+        "net_exposure": "0",
+        "margin_utilization": null,
+        "gross_leverage": null
+      }
+    },
+    "as_of": "2026-12-21T04:53:36.787Z"
+  },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+Before the account's first completed sync, the tool returns `account_snapshot_unavailable`.
+
+---
+
+### `list_account_positions`
+
+List an account's positions from its latest sync, with per-position risk.
+
+**Read** · `account:read` · REST: [`GET /accounts/{account_id}/positions`](/api-reference/accounts/list-account-positions)
+
+#### Parameters
+
+<ParamField body="account_id" type="string" required>
+  Account ID.
+</ParamField>
+<ParamField body="symbol" type="string">
+  Unified symbol, such as `ETH/USDT:USDT`.
+</ParamField>
+<ParamField body="side" type="enum">
+  `long`, `short`, or `flat`.
+</ParamField>
+<ParamField body="type" type="enum">
+  `spot`, `margin`, `swap`, `future`, or `option`.
+</ParamField>
+<ParamField body="margin_mode" type="enum">
+  `cross`, `isolated`, or `none`.
+</ParamField>
+<ParamField body="limit" type="integer" default="50">
+  1–100.
+</ParamField>
+<ParamField body="offset" type="integer" default="0">
+  Zero or greater.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "account_id": "acc_01JEXAMPLE", "type": "swap" }
+```
+
+```json Result
+{
+  "data": [
+    {
+      "account_id": "acc_01JEXAMPLE",
+      "venue": "binance",
+      "symbol": "ETH/USDT:USDT",
+      "side": "long",
+      "quantity": "1",
+      "contracts": "1",
+      "entry_price": "3000",
+      "notional": "3100",
+      "market_value": "3100",
+      "unrealized_pnl": "100",
+      "linear": true,
+      "inverse": false,
+      "quanto": false,
+      "risk": {
+        "status": "available",
+        "level": "medium",
+        "model_version": "risk_v1",
+        "as_of": "2026-12-21T04:53:36.787Z",
+        "reasons": [],
+        "metrics": { "distance_to_liquidation": null }
+      }
+    }
+  ],
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z",
+    "total": 1,
+    "limit": 50,
+    "offset": 0,
+    "has_next": false
+  }
+}
+```
+
+</CodeGroup>
+
+Quantities, prices, notional values, margins, leverage, and ratios are decimal strings.

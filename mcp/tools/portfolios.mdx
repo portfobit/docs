@@ -1,0 +1,647 @@
+---
+title: Portfolios
+description: MCP tools for creating portfolios, managing their accounts, and reading aggregated summaries, balances, and positions.
+---
+
+A portfolio groups connected accounts. Every user also has the read-only `global` portfolio, which aggregates all accounts. Aggregation tools accept a portfolio ID or `global`.
+
+| Tool | Access | Scope | REST equivalent |
+| --- | --- | --- | --- |
+| [`list_portfolios`](#list_portfolios) | Read | `portfolio:read` | `GET /portfolios` |
+| [`get_portfolio`](#get_portfolio) | Read | `portfolio:read` | `GET /portfolios/{portfolio_id}` |
+| [`create_portfolio`](#create_portfolio) | Write | `portfolio:write` | `POST /portfolios` |
+| [`update_portfolio`](#update_portfolio) | Write | `portfolio:write` | `PATCH /portfolios/{portfolio_id}` |
+| [`delete_portfolio`](#delete_portfolio) | Write | `portfolio:write` | `DELETE /portfolios/{portfolio_id}` |
+| [`bind_portfolio_account`](#bind_portfolio_account) | Write | `portfolio:write` | `POST /portfolios/{portfolio_id}/accounts` |
+| [`unbind_portfolio_account`](#unbind_portfolio_account) | Write | `portfolio:write` | `DELETE /portfolios/{portfolio_id}/accounts/{account_id}` |
+| [`get_portfolio_summary`](#get_portfolio_summary) | Read | `portfolio:read` | `GET /portfolios/{portfolio_id}/summary` |
+| [`list_portfolio_balances`](#list_portfolio_balances) | Read | `portfolio:read` | `GET /portfolios/{portfolio_id}/balances` |
+| [`list_portfolio_positions`](#list_portfolio_positions) | Read | `portfolio:read` | `GET /portfolios/{portfolio_id}/positions` |
+
+Valuation history for a portfolio is on the [Activity and valuation history](/mcp/tools/activity-history#list_portfolio_valuation_history) page.
+
+## The Portfolio object
+
+```json
+{
+  "id": "pf_01JEXAMPLE",
+  "name": "Core",
+  "description": "",
+  "base_currency": "USD",
+  "tags": ["core"],
+  "account_ids": ["acc_01JEXAMPLE"],
+  "matched_account_count": 1,
+  "subscription_access": "available",
+  "is_system": false,
+  "created_at": "2026-12-01T00:00:00Z",
+  "updated_at": "2026-12-21T00:00:00Z"
+}
+```
+
+<ResponseField name="tags" type="string[]">
+  Labels on the portfolio itself, for filtering and display. They do not decide which accounts belong to it.
+</ResponseField>
+<ResponseField name="subscription_access" type="enum">
+  `available`, or `plan_limited` after a plan downgrade. A limited portfolio can only be listed with minimal metadata or deleted; other calls return `resource_plan_limited`.
+</ResponseField>
+<ResponseField name="is_system" type="boolean">
+  `true` only for `global`. Write tools reject `global` with `global_portfolio_read_only`.
+</ResponseField>
+
+## Aggregation filters and metadata
+
+`get_portfolio_summary`, `list_portfolio_balances`, and `list_portfolio_positions` share these parameters:
+
+<ParamField body="portfolio_id" type="string" required>
+  Portfolio ID or `global`.
+</ParamField>
+<ParamField body="base_currency" type="string" default="USD">
+  Target base currency.
+</ParamField>
+<ParamField body="market_type" type="enum" default="crypto">
+  Always `crypto`.
+</ParamField>
+<ParamField body="venue" type="string">
+  Only include accounts on this venue, such as `binance`.
+</ParamField>
+<ParamField body="tag" type="string">
+  Only include accounts with this account tag.
+</ParamField>
+<ParamField body="account_status" type="enum">
+  Only include accounts in this status: `active`, `syncing`, `error`, `expired`, or `disabled`.
+</ParamField>
+
+Their `meta` adds aggregation context. Check freshness before presenting a value as current.
+
+| Field | Description |
+| --- | --- |
+| `portfolio_id`, `portfolio_name` | The portfolio that was aggregated. |
+| `base_currency` | The currency of all values. |
+| `account_count`, `excluded_account_count`, `account_ids` | Accounts included and filtered out. |
+| `filters` | The filters actually applied. |
+| `data_as_of` | When the account snapshots were taken. |
+| `price_as_of`, `fx_as_of` | When the prices and exchange rates were taken. |
+| `is_stale` | `true` if any data is stale or a warning applies. |
+| `warnings` | Items of `{code, message, account_id}`. |
+
+---
+
+### `list_portfolios`
+
+List your portfolios. The read-only `global` portfolio is returned separately in the top-level `global` field, not in `data`.
+
+**Read** · `portfolio:read` · REST: [`GET /portfolios`](/api-reference/portfolios/list-portfolios)
+
+#### Parameters
+
+<ParamField body="tag" type="string">
+  Filter by portfolio tag.
+</ParamField>
+<ParamField body="account_id" type="string">
+  Only portfolios that contain this account.
+</ParamField>
+<ParamField body="include_global" type="boolean" default="true">
+  Set `false` to omit `global`.
+</ParamField>
+<ParamField body="limit" type="integer" default="50">
+  1–100.
+</ParamField>
+<ParamField body="offset" type="integer" default="0">
+  Zero or greater.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{}
+```
+
+```json Result
+{
+  "data": [{ "id": "pf_01JEXAMPLE", "name": "Core", "...": "Portfolio object" }],
+  "global": {
+    "id": "global",
+    "name": "Global",
+    "is_system": true,
+    "account_ids": [],
+    "matched_account_count": 1
+  },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z",
+    "total": 1,
+    "limit": 50,
+    "offset": 0,
+    "has_next": false
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### `get_portfolio`
+
+Get one portfolio, or `global`.
+
+**Read** · `portfolio:read` · REST: [`GET /portfolios/{portfolio_id}`](/api-reference/portfolios/get-a-portfolio)
+
+#### Parameters
+
+<ParamField body="portfolio_id" type="string" required>
+  Portfolio ID or `global`.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "portfolio_id": "pf_01JEXAMPLE" }
+```
+
+```json Result
+{
+  "data": { "id": "pf_01JEXAMPLE", "name": "Core", "...": "Portfolio object" },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### `create_portfolio`
+
+Create a portfolio, optionally with initial accounts.
+
+**Write** · `portfolio:write` · REST: [`POST /portfolios`](/api-reference/portfolios/create-a-portfolio)
+
+#### Parameters
+
+<ParamField body="name" type="string" required>
+  Display name.
+</ParamField>
+<ParamField body="description" type="string">
+  Description.
+</ParamField>
+<ParamField body="base_currency" type="string" default="USD">
+  Base currency.
+</ParamField>
+<ParamField body="tags" type="string[]">
+  Portfolio tags.
+</ParamField>
+<ParamField body="account_ids" type="string[]">
+  Accounts to add.
+</ParamField>
+<ParamField body="idempotency_key" type="string">
+  Recommended for safe retries.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "name": "Core", "account_ids": ["acc_01JEXAMPLE"], "idempotency_key": "create-core-01" }
+```
+
+```json Result
+{
+  "data": { "id": "pf_01JEXAMPLE", "name": "Core", "...": "Portfolio object" },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+Exceeding the plan's portfolio capacity returns `plan_limit_reached`.
+
+---
+
+### `update_portfolio`
+
+Update a portfolio. Only the fields you pass change.
+
+**Write** · `portfolio:write` · REST: [`PATCH /portfolios/{portfolio_id}`](/api-reference/portfolios/update-a-portfolio)
+
+#### Parameters
+
+<ParamField body="portfolio_id" type="string" required>
+  Portfolio ID. `global` cannot be changed.
+</ParamField>
+<ParamField body="name" type="string">
+  New name.
+</ParamField>
+<ParamField body="description" type="string">
+  New description.
+</ParamField>
+<ParamField body="base_currency" type="string">
+  New base currency.
+</ParamField>
+<ParamField body="tags" type="string[]">
+  Replaces all tags. `[]` clears them.
+</ParamField>
+<ParamField body="account_ids" type="string[]">
+  Replaces all member accounts. `[]` removes every account.
+</ParamField>
+<ParamField body="idempotency_key" type="string">
+  Optional key for safe retries.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "portfolio_id": "pf_01JEXAMPLE", "name": "Core holdings" }
+```
+
+```json Result
+{
+  "data": { "id": "pf_01JEXAMPLE", "name": "Core holdings", "...": "Portfolio object" },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### `delete_portfolio`
+
+Delete a portfolio. Its accounts are not affected.
+
+**Write** · `portfolio:write` · REST: [`DELETE /portfolios/{portfolio_id}`](/api-reference/portfolios/delete-a-portfolio)
+
+#### Parameters
+
+<ParamField body="portfolio_id" type="string" required>
+  Portfolio ID. `global` cannot be deleted.
+</ParamField>
+<ParamField body="idempotency_key" type="string">
+  Optional key for safe retries.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "portfolio_id": "pf_01JEXAMPLE" }
+```
+
+```json Result
+{ "data": null, "meta": null }
+```
+
+</CodeGroup>
+
+---
+
+### `bind_portfolio_account`
+
+Add an account to a portfolio.
+
+**Write** · `portfolio:write` · REST: [`POST /portfolios/{portfolio_id}/accounts`](/api-reference/portfolios/bind-an-account-to-a-portfolio)
+
+#### Parameters
+
+<ParamField body="portfolio_id" type="string" required>
+  Portfolio ID.
+</ParamField>
+<ParamField body="account_id" type="string" required>
+  Account ID.
+</ParamField>
+<ParamField body="idempotency_key" type="string">
+  Optional key for safe retries.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "portfolio_id": "pf_01JEXAMPLE", "account_id": "acc_01JEXAMPLE" }
+```
+
+```json Result
+{
+  "data": {
+    "portfolio_id": "pf_01JEXAMPLE",
+    "account_id": "acc_01JEXAMPLE",
+    "matched_account_count": 2
+  },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### `unbind_portfolio_account`
+
+Remove an account from a portfolio. The account itself is not affected.
+
+**Write** · `portfolio:write` · REST: [`DELETE /portfolios/{portfolio_id}/accounts/{account_id}`](/api-reference/portfolios/unbind-an-account-from-a-portfolio)
+
+#### Parameters
+
+<ParamField body="portfolio_id" type="string" required>
+  Portfolio ID.
+</ParamField>
+<ParamField body="account_id" type="string" required>
+  Account ID.
+</ParamField>
+<ParamField body="idempotency_key" type="string">
+  Optional key for safe retries.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "portfolio_id": "pf_01JEXAMPLE", "account_id": "acc_01JEXAMPLE" }
+```
+
+```json Result
+{ "data": null, "meta": null }
+```
+
+</CodeGroup>
+
+---
+
+### `get_portfolio_summary`
+
+Get a portfolio's aggregated equity, unrealized P&L, and risk, broken down by market type and venue.
+
+**Read** · `portfolio:read` · REST: [`GET /portfolios/{portfolio_id}/summary`](/api-reference/portfolios/get-portfolio-equity-and-risk-summary)
+
+#### Parameters
+
+Takes the [aggregation filters](#aggregation-filters-and-metadata).
+
+<CodeGroup>
+
+```json Arguments
+{ "portfolio_id": "global" }
+```
+
+```json Result
+{
+  "data": {
+    "base_currency": "USD",
+    "equity": "26206.5142027852",
+    "wallet_balance": "0",
+    "unrealized_pnl": "0",
+    "risk": {
+      "status": "available",
+      "level": "low",
+      "model_version": "risk_v1",
+      "as_of": "2026-12-21T04:53:36.787Z",
+      "reasons": [
+        { "code": "within_threshold", "severity": "low", "message": "Within configured threshold." }
+      ],
+      "metrics": {
+        "used_margin": null,
+        "initial_margin": null,
+        "maintenance_margin": null,
+        "gross_exposure": "0",
+        "net_exposure": "0",
+        "margin_utilization": null,
+        "gross_leverage": null,
+        "concentration": null
+      }
+    },
+    "breakdown_by_market_type": [
+      { "market_type": "crypto", "equity": "26206.5142027852", "unrealized_pnl": "0", "risk": { "status": "available", "level": "low" } }
+    ],
+    "breakdown_by_venue": [
+      { "venue": "binance", "equity": "26206.5142027852", "unrealized_pnl": "0", "risk": { "status": "available", "level": "low" } }
+    ]
+  },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z",
+    "portfolio_id": "global",
+    "base_currency": "USD",
+    "account_count": 1,
+    "data_as_of": "2026-12-21T04:53:36.787Z",
+    "price_as_of": "2026-12-21T04:53:37.163Z",
+    "fx_as_of": null,
+    "is_stale": false,
+    "warnings": []
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### `list_portfolio_balances`
+
+List balances aggregated by asset across the portfolio's accounts.
+
+**Read** · `portfolio:read` · REST: [`GET /portfolios/{portfolio_id}/balances`](/api-reference/portfolios/list-aggregated-portfolio-balances)
+
+#### Parameters
+
+Takes the [aggregation filters](#aggregation-filters-and-metadata), plus:
+
+<ParamField body="asset" type="string">
+  Asset symbol, such as `BTC`.
+</ParamField>
+<ParamField body="min_value" type="decimal string">
+  Minimum value.
+</ParamField>
+<ParamField body="include_zero" type="boolean" default="false">
+  Include zero balances.
+</ParamField>
+<ParamField body="include_sources" type="boolean" default="false">
+  Include per-account source rows in `sources`.
+</ParamField>
+<ParamField body="sort" type="enum">
+  `value`, `-value`, `asset`, or `-asset`.
+</ParamField>
+<ParamField body="limit" type="integer" default="50">
+  1–100.
+</ParamField>
+<ParamField body="offset" type="integer" default="0">
+  Zero or greater.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "portfolio_id": "global", "include_sources": true, "sort": "-value", "limit": 10 }
+```
+
+```json Result
+{
+  "data": [
+    {
+      "asset": "BTC",
+      "free": "0.30673296",
+      "used": "0",
+      "total": "0.30673296",
+      "debt": null,
+      "price": "65442.87",
+      "value": "20073.4852259952",
+      "base_currency": "USD",
+      "allocation": "0.765973111519799596",
+      "sources": [
+        {
+          "account_id": "acc_01JEXAMPLE",
+          "account_name": "Binance Account",
+          "venue": "binance",
+          "free": "0.30673296",
+          "used": "0",
+          "total": "0.30673296",
+          "price": "65442.87",
+          "value": "20073.4852259952",
+          "base_currency": "USD"
+        }
+      ]
+    }
+  ],
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z",
+    "portfolio_id": "global",
+    "base_currency": "USD",
+    "data_as_of": "2026-12-21T04:53:36.787Z",
+    "price_as_of": "2026-12-21T04:53:37.163Z",
+    "is_stale": false,
+    "warnings": [],
+    "totals": { "asset_count": 2, "value": "26206.5142027852", "base_currency": "USD" },
+    "total": 2,
+    "limit": 10,
+    "offset": 0,
+    "has_next": true
+  }
+}
+```
+
+</CodeGroup>
+
+`allocation` is the asset's share of the portfolio value, as a ratio. `meta.totals` covers all matching assets, not just the current page.
+
+---
+
+### `list_portfolio_positions`
+
+List positions aggregated across the portfolio's accounts.
+
+**Read** · `portfolio:read` · REST: [`GET /portfolios/{portfolio_id}/positions`](/api-reference/portfolios/list-aggregated-portfolio-positions)
+
+#### Parameters
+
+Takes the [aggregation filters](#aggregation-filters-and-metadata), plus:
+
+<ParamField body="mode" type="enum" default="net">
+  `net` returns the net exposure per instrument, offsetting longs and shorts across accounts. `flat` returns each underlying account position without netting.
+</ParamField>
+<ParamField body="symbol" type="string">
+  Unified symbol, such as `ETH/USDT:USDT`.
+</ParamField>
+<ParamField body="side" type="enum">
+  `long`, `short`, or `flat`.
+</ParamField>
+<ParamField body="type" type="enum">
+  `spot`, `margin`, `swap`, `future`, or `option`.
+</ParamField>
+<ParamField body="margin_mode" type="enum">
+  `cross`, `isolated`, or `none`.
+</ParamField>
+<ParamField body="min_notional_value" type="decimal string">
+  Minimum notional value.
+</ParamField>
+<ParamField body="include_sources" type="boolean" default="false">
+  Include per-account source rows in `sources`.
+</ParamField>
+<ParamField body="sort" type="enum">
+  `gross_notional_value`, `net_notional_value`, `unrealized_pnl`, or `symbol`. Prefix with `-` for descending order.
+</ParamField>
+<ParamField body="limit" type="integer" default="50">
+  1–100.
+</ParamField>
+<ParamField body="offset" type="integer" default="0">
+  Zero or greater.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "portfolio_id": "global", "type": "swap", "sort": "-gross_notional_value", "limit": 10 }
+```
+
+```json Result
+{
+  "data": [
+    {
+      "aggregation_mode": "net",
+      "market_type": "crypto",
+      "type": "swap",
+      "symbol": "ETH/USDT:USDT",
+      "settle": "USDT",
+      "linear": true,
+      "inverse": false,
+      "quanto": false,
+      "side": "long",
+      "quantity": "1",
+      "contracts": "1",
+      "contract_size": "1",
+      "entry_price": "3000",
+      "mark_price": "3100",
+      "last_price": "3100",
+      "net_notional_value": "3100",
+      "gross_notional_value": "3100",
+      "unrealized_pnl": "100",
+      "risk": {
+        "status": "available",
+        "level": "medium",
+        "model_version": "risk_v1",
+        "as_of": "2026-12-21T04:53:36.787Z",
+        "reasons": [],
+        "metrics": {
+          "initial_margin": "100",
+          "maintenance_margin": "50",
+          "leverage": "31",
+          "percentage": "0.033333333333333333",
+          "liquidation_price": null,
+          "distance_to_liquidation": null
+        }
+      },
+      "sources": []
+    }
+  ],
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z",
+    "portfolio_id": "global",
+    "base_currency": "USD",
+    "data_as_of": "2026-12-21T04:53:36.787Z",
+    "price_as_of": "2026-12-21T04:53:37.163Z",
+    "is_stale": false,
+    "warnings": [],
+    "totals": {
+      "position_count": 1,
+      "net_notional_value": "3100",
+      "gross_notional_value": "3100",
+      "unrealized_pnl": "100",
+      "base_currency": "USD"
+    },
+    "total": 1,
+    "limit": 10,
+    "offset": 0,
+    "has_next": false
+  }
+}
+```
+
+</CodeGroup>

@@ -1,0 +1,541 @@
+---
+title: CCXT
+description: MCP-only tools that read a connected exchange directly and return CCXT unified structures.
+---
+
+The `ccxt_` tools read a connected exchange at call time and return [CCXT unified structures](https://github.com/ccxt/ccxt/wiki/Manual#unified-api). They are available only through the Portfobit MCP server; there is no REST equivalent. Every tool is read-only and stores nothing.
+
+Other Portfobit tools, such as `list_trades` and `list_ledger_entries`, read records already stored in Portfobit. Use the `ccxt_` tools to check the exchange directly or to read data Portfobit does not store. For a current price, use [`get_market_quote`](/mcp/tools/market-data#get_market_quote); for the raw CCXT ticker, call `ccxt_call` with `fetch_ticker`.
+
+| Tool | Scope | Plan |
+| --- | --- | --- |
+| [`ccxt_fetch_funding_rate`](#ccxt_fetch_funding_rate) | `marketdata:read` | All |
+| [`ccxt_fetch_funding_rate_history`](#ccxt_fetch_funding_rate_history) | `marketdata:read` | All |
+| [`ccxt_fetch_order_book`](#ccxt_fetch_order_book) | `marketdata:read` | All |
+| [`ccxt_fetch_balance`](#ccxt_fetch_balance) | `ccxt:read` | All |
+| [`ccxt_fetch_positions`](#ccxt_fetch_positions) | `ccxt:read` | All |
+| [`ccxt_fetch_my_trades`](#ccxt_fetch_my_trades) | `ccxt:read` | Plus or Pro |
+| [`ccxt_fetch_closed_orders`](#ccxt_fetch_closed_orders) | `ccxt:read` | Plus or Pro |
+| [`ccxt_fetch_canceled_orders`](#ccxt_fetch_canceled_orders) | `ccxt:read` | Plus or Pro |
+| [`ccxt_fetch_ledger`](#ccxt_fetch_ledger) | `ccxt:read` | Plus or Pro |
+| [`ccxt_fetch_funding_history`](#ccxt_fetch_funding_history) | `ccxt:read` | Plus or Pro |
+| [`ccxt_fetch_deposits`](#ccxt_fetch_deposits) | `ccxt:read` | Plus or Pro |
+| [`ccxt_fetch_withdrawals`](#ccxt_fetch_withdrawals) | `ccxt:read` | Plus or Pro |
+| [`ccxt_fetch_transfers`](#ccxt_fetch_transfers) | `ccxt:read` | Plus or Pro |
+| [`ccxt_fetch_positions_history`](#ccxt_fetch_positions_history) | `ccxt:read` | Plus or Pro |
+| [`ccxt_fetch_my_liquidations`](#ccxt_fetch_my_liquidations) | `ccxt:read` | Plus or Pro |
+| [`ccxt_list_methods`](#ccxt_list_methods) | Any valid credential | All |
+| [`ccxt_call`](#ccxt_call) | The called method's scope | The called method's plan |
+
+`ccxt:read` is selected by default when you authorize an agent or create a Developer API Key, and you can clear it. An authorization without `ccxt:read` keeps working for every other tool; account reads return `insufficient_scope` until you authorize again with it.
+
+## Routing
+
+- **Market tools** (`ccxt_fetch_funding_rate`, `ccxt_fetch_funding_rate_history`, `ccxt_fetch_order_book`) take an optional `venue`. If set, only that connected exchange is used; otherwise one of your connected exchanges is selected and reported as `meta.source_venue`.
+- **Account tools** take a required `account_id`. Portfobit determines the exchange and credential from it after checking ownership, account status, exchange permission, and plan.
+
+## Requests and limits
+
+- Each call makes one exchange request and never paginates automatically. To read more, call again with a new `since`, within your plan and rate limits.
+- `limit` defaults to 50 and allows at most 100 records. For `ccxt_fetch_order_book`, `limit` is the depth, default 20 and maximum 100; some exchanges accept only specific depths.
+- `since` is a Unix millisecond timestamp. Where an exchange supports an end bound, it appears as a registered `params` field such as `until`.
+- `params` accepts only the fields registered for that method and exchange. [`ccxt_list_methods`](#ccxt_list_methods) shows them. Automatic pagination options are never accepted.
+- Some exchanges require one exact symbol. For example, Binance trade history needs a symbol such as `BTC/USDT`.
+- `ccxt_` calls share your Portfobit rate limit with the REST API for the same Developer API Key or OAuth authorization.
+
+## Response format
+
+A successful call returns `data` in CCXT unified field names, types, units, and structure for the method, plus `meta` with `request_id` and `generated_at`. Exchange calls add `source_venue` and `fetched_at`.
+
+- Numbers are JSON numbers, unlike the decimal strings of other Portfobit tools. They come from CCXT as double-precision values, so a value with more than about 15 significant digits may be rounded. NaN and infinity are returned as `null`.
+- `timestamp` and `since` are Unix milliseconds; `datetime` is a UTC ISO 8601 string.
+- Raw exchange `info` fields are omitted at every level.
+
+## Errors
+
+| Code | When |
+| --- | --- |
+| `authentication_required` / `insufficient_scope` | The credential is missing or invalid, or lacks the required scope. |
+| `invalid_tool_input` | Arguments do not match the method's schema, `limit` is out of range, or a `params` field is not registered. |
+| `invalid_market_symbol` / `symbol_required` | The exchange does not list the symbol, or requires an exact symbol. |
+| `ccxt_method_unsupported` | The method is not open for the exchange, or is a write, withdrawal, or other method outside the read-only boundary. |
+| `plan_required` / `resource_plan_limited` | The method needs Plus or Pro, or the account is limited by the current plan. |
+| `resource_not_found` / `provider_permission_denied` | The account does not exist for you, or the exchange rejected its credentials. |
+| `market_venue_not_available` | None of your connected exchanges can serve this market request. |
+| `rate_limited` / `market_upstream_rate_limited` / `upstream_rate_limited` | Your Portfobit rate limit or the exchange's limit was reached. |
+| `upstream_unavailable` | The exchange is temporarily unavailable. |
+
+---
+
+## Market tools
+
+### `ccxt_fetch_funding_rate`
+
+Get the current funding rate of one perpetual contract, with the exchange's settlement times.
+
+**Read** · `marketdata:read` · MCP only
+
+#### Parameters
+
+<ParamField body="symbol" type="string" required>
+  Unified perpetual symbol, such as `BTC/USDT:USDT`.
+</ParamField>
+<ParamField body="venue" type="string">
+  A connected exchange, such as `okx`.
+</ParamField>
+<ParamField body="params" type="object">
+  Registered exchange-specific fields.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "symbol": "BTC/USDT:USDT", "venue": "okx" }
+```
+
+```json Result
+{
+  "data": {
+    "symbol": "BTC/USDT:USDT",
+    "fundingRate": 0.0001,
+    "fundingTimestamp": 1797840000000,
+    "fundingDatetime": "2026-12-21T08:00:00.000Z",
+    "nextFundingTimestamp": null,
+    "interval": "8h"
+  },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T07:59:00Z",
+    "source_venue": "okx",
+    "fetched_at": "2026-12-21T07:59:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+`fundingRate` is a ratio: `0.0001` means 0.01%. For funding fees your account actually paid or received, use [`ccxt_fetch_funding_history`](#ccxt_fetch_funding_history) or [`list_ledger_entries`](/mcp/tools/activity-history#list_ledger_entries).
+
+---
+
+### `ccxt_fetch_funding_rate_history`
+
+Get one page of historical funding rates for one perpetual contract.
+
+**Read** · `marketdata:read` · MCP only
+
+#### Parameters
+
+<ParamField body="symbol" type="string" required>
+  Unified perpetual symbol, such as `BTC/USDT:USDT`.
+</ParamField>
+<ParamField body="since" type="integer">
+  Unix milliseconds.
+</ParamField>
+<ParamField body="limit" type="integer" default="50">
+  1–100.
+</ParamField>
+<ParamField body="venue" type="string">
+  A connected exchange.
+</ParamField>
+<ParamField body="params" type="object">
+  Registered exchange-specific fields.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "symbol": "BTC/USDT:USDT", "since": 1797811200000, "limit": 3 }
+```
+
+```json Result
+{
+  "data": [
+    {
+      "symbol": "BTC/USDT:USDT",
+      "timestamp": 1797811200000,
+      "datetime": "2026-12-21T00:00:00.000Z",
+      "fundingRate": 0.0001
+    }
+  ],
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z",
+    "source_venue": "okx",
+    "fetched_at": "2026-12-21T08:00:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### `ccxt_fetch_order_book`
+
+Get the order book of one market.
+
+**Read** · `marketdata:read` · MCP only
+
+#### Parameters
+
+<ParamField body="symbol" type="string" required>
+  Unified symbol, such as `BTC/USDT`.
+</ParamField>
+<ParamField body="limit" type="integer" default="20">
+  Depth, 1–100. Some exchanges accept only specific depths.
+</ParamField>
+<ParamField body="venue" type="string">
+  A connected exchange.
+</ParamField>
+<ParamField body="params" type="object">
+  Registered exchange-specific fields.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "symbol": "BTC/USDT", "limit": 5 }
+```
+
+```json Result
+{
+  "data": {
+    "symbol": "BTC/USDT",
+    "timestamp": 1797840000000,
+    "datetime": "2026-12-21T08:00:00.000Z",
+    "bids": [[59999.9, 0.3]],
+    "asks": [[60000.1, 0.25]],
+    "nonce": 690233
+  },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z",
+    "source_venue": "binance",
+    "fetched_at": "2026-12-21T08:00:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+Each level starts with `[price, amount]`.
+
+---
+
+## Current account state
+
+These tools read the account's live state on the exchange. Use them to verify the synced snapshot from [`list_account_balances`](/mcp/tools/accounts#list_account_balances) or [`list_account_positions`](/mcp/tools/accounts#list_account_positions).
+
+### `ccxt_fetch_balance`
+
+Get the account's current exchange balance.
+
+**Read** · `ccxt:read` · MCP only
+
+#### Parameters
+
+<ParamField body="account_id" type="string" required>
+  Account ID.
+</ParamField>
+<ParamField body="params" type="object">
+  Registered exchange-specific fields.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "account_id": "acc_01JEXAMPLE" }
+```
+
+</CodeGroup>
+
+---
+
+### `ccxt_fetch_positions`
+
+Get the account's current exchange positions.
+
+**Read** · `ccxt:read` · MCP only
+
+#### Parameters
+
+<ParamField body="account_id" type="string" required>
+  Account ID.
+</ParamField>
+<ParamField body="symbols" type="string[]">
+  1–100 unified symbols. Pass one element for a single market.
+</ParamField>
+<ParamField body="params" type="object">
+  Registered exchange-specific fields.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "account_id": "acc_01JEXAMPLE", "symbols": ["BTC/USDT:USDT"] }
+```
+
+</CodeGroup>
+
+---
+
+## Account history
+
+These tools read the account's history directly from the exchange, not from Portfobit's database. They require `ccxt:read` and an active Plus or Pro subscription, and share these parameters:
+
+<ParamField body="account_id" type="string" required>
+  Account ID.
+</ParamField>
+<ParamField body="since" type="integer">
+  Unix milliseconds.
+</ParamField>
+<ParamField body="limit" type="integer" default="50">
+  1–100.
+</ParamField>
+<ParamField body="params" type="object">
+  Registered exchange-specific fields, such as an `until` end bound where supported.
+</ParamField>
+
+Each tool below adds one filter.
+
+### `ccxt_fetch_my_trades`
+
+Get the account's trades.
+
+**Read** · `ccxt:read` · Plus or Pro · MCP only
+
+<ParamField body="symbol" type="string">
+  Unified symbol. Some exchanges, such as Binance, require it.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "account_id": "acc_01JEXAMPLE", "symbol": "BTC/USDT", "since": 1797811200000 }
+```
+
+```json Result
+{
+  "data": [
+    {
+      "id": "trade_804",
+      "order": "order_112",
+      "timestamp": 1797839100000,
+      "datetime": "2026-12-21T07:45:00.000Z",
+      "symbol": "BTC/USDT",
+      "side": "buy",
+      "price": 60000,
+      "amount": 0.02,
+      "cost": 1200,
+      "fee": { "currency": "USDT", "cost": 1.2 }
+    }
+  ],
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z",
+    "source_venue": "binance",
+    "fetched_at": "2026-12-21T08:00:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+### `ccxt_fetch_closed_orders`
+
+Get the account's closed orders. On Binance this is emulated by CCXT.
+
+**Read** · `ccxt:read` · Plus or Pro · MCP only
+
+<ParamField body="symbol" type="string">
+  Unified symbol.
+</ParamField>
+
+### `ccxt_fetch_canceled_orders`
+
+Get the account's canceled orders, which may be partially filled. On Binance this is emulated by CCXT.
+
+**Read** · `ccxt:read` · Plus or Pro · MCP only
+
+<ParamField body="symbol" type="string">
+  Unified symbol.
+</ParamField>
+
+### `ccxt_fetch_ledger`
+
+Get the account's ledger entries. To filter stored entries by type, use [`list_ledger_entries`](/mcp/tools/activity-history#list_ledger_entries).
+
+**Read** · `ccxt:read` · Plus or Pro · MCP only
+
+<ParamField body="code" type="string">
+  Unified currency code, such as `USDT`.
+</ParamField>
+
+### `ccxt_fetch_funding_history`
+
+Get funding fees the account paid or received.
+
+**Read** · `ccxt:read` · Plus or Pro · MCP only
+
+<ParamField body="symbol" type="string">
+  Unified perpetual symbol.
+</ParamField>
+
+### `ccxt_fetch_deposits`
+
+Get the account's deposit records.
+
+**Read** · `ccxt:read` · Plus or Pro · MCP only
+
+<ParamField body="code" type="string">
+  Unified currency code.
+</ParamField>
+
+### `ccxt_fetch_withdrawals`
+
+Get the account's withdrawal records. This only reads history; Portfobit never initiates a withdrawal or external transfer.
+
+**Read** · `ccxt:read` · Plus or Pro · MCP only
+
+<ParamField body="code" type="string">
+  Unified currency code.
+</ParamField>
+
+### `ccxt_fetch_transfers`
+
+Get the account's transfer records.
+
+**Read** · `ccxt:read` · Plus or Pro · MCP only
+
+<ParamField body="code" type="string">
+  Unified currency code.
+</ParamField>
+
+### `ccxt_fetch_positions_history`
+
+Get the account's historical positions. Not supported on Binance.
+
+**Read** · `ccxt:read` · Plus or Pro · MCP only
+
+<ParamField body="symbols" type="string[]">
+  1–100 unified symbols. Pass one element for a single market.
+</ParamField>
+
+### `ccxt_fetch_my_liquidations`
+
+Get the account's liquidation events. Not supported on OKX.
+
+**Read** · `ccxt:read` · Plus or Pro · MCP only
+
+<ParamField body="symbol" type="string">
+  Unified symbol.
+</ParamField>
+
+---
+
+## Discover and call methods
+
+### `ccxt_list_methods`
+
+List the read-only methods open for one exchange, sorted by name. Listing makes no exchange request.
+
+**Read** · Any valid credential · MCP only
+
+#### Parameters
+
+<ParamField body="venue" type="string" required>
+  Exchange identifier, such as `okx`.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "venue": "okx" }
+```
+
+```json Result
+{
+  "data": [
+    {
+      "method": "fetch_funding_rate_history",
+      "scope": "marketdata:read",
+      "required_entitlement": null,
+      "account_required": false,
+      "market_types": ["swap"],
+      "implementation": "native",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "symbol": { "type": "string" },
+          "since": { "type": "integer", "minimum": 0 },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 },
+          "params": { "type": "object", "additionalProperties": false }
+        },
+        "required": ["symbol"],
+        "additionalProperties": false
+      },
+      "notes": ["Single-page funding rate history."]
+    }
+  ],
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+Each entry gives the required scope and plan entitlement, whether `account_id` is required, the applicable market types, whether the exchange implements the method natively or CCXT emulates it, and the `input_schema` for `ccxt_call.arguments`.
+
+---
+
+### `ccxt_call`
+
+Run one method from `ccxt_list_methods` by its CCXT Python name. A method that has a dedicated tool behaves the same through `ccxt_call`, with the same scope, plan, arguments, output, and limits.
+
+**Read** · The called method's scope and plan · MCP only
+
+#### Parameters
+
+<ParamField body="method" type="string" required>
+  CCXT Python method name, such as `fetch_ohlcv`.
+</ParamField>
+<ParamField body="arguments" type="object" required>
+  Arguments matching the method's `input_schema`. Pass `{}` when it takes none.
+</ParamField>
+<ParamField body="venue" type="string">
+  For market methods: a connected exchange. When set, no other exchange is used.
+</ParamField>
+<ParamField body="account_id" type="string">
+  Required for account methods. Determines the exchange.
+</ParamField>
+
+`venue` and `account_id` are routing fields and do not belong in `arguments`.
+
+<CodeGroup>
+
+```json Arguments
+{
+  "method": "fetch_ohlcv",
+  "arguments": { "symbol": "BTC/USDT", "timeframe": "1h", "limit": 24 },
+  "venue": "binance"
+}
+```
+
+```json Result
+{
+  "data": [[1797836400000, 66600.0, 67000.0, 66420.0, 66880.12, 1234.567]],
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z",
+    "source_venue": "binance",
+    "fetched_at": "2026-12-21T08:00:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+Writes, withdrawals, and raw exchange requests are never available, through `ccxt_call` or any other tool.

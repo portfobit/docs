@@ -1,0 +1,543 @@
+---
+title: Events
+description: MCP-only tools that create a poll URL and read account trade, ADL, liquidation, order, position, and connection events.
+---
+
+The event tools let an agent react to what happens on your exchange accounts without staying connected. Portfobit collects account events from exchange connections and keeps them for 7 days. A small scheduled task on the agent's host checks a **poll URL**; when it reports something new, the host wakes the agent, which reads the events with `list_events`.
+
+Both tools are available only through the Portfobit MCP server. There is no REST equivalent, and the poll URL is not part of the REST API. For a complete, copyable setup including a polling script, follow [Poll for events and wake your agent](/guides/poll-events-and-wake-agent).
+
+| Tool | Access | Scope | Plan |
+| --- | --- | --- | --- |
+| [`create_event_poll_url`](#create_event_poll_url) | Write | `event:read` | Plus or Pro |
+| [`list_events`](#list_events) | Read | `event:read` | Plus or Pro |
+
+`event:read` is selected by default when you authorize an agent or create a Developer API Key. Both tools check the plan on every call and return `plan_required` without an active Plus or Pro subscription.
+
+## How events work
+
+- **Per user.** Events cover all of your available accounts. Which event types are collected is one user-level setting shared by all of your agents. `list_events` returns every event for the user and does not filter by agent, account, or type.
+- **Per authorization.** Whether there is something new is tracked separately for each OAuth authorization or Developer API Key, so one agent reading events does not clear the signal for another.
+- **Supported exchanges.** Binance, OKX, Bybit, Gate, Bitget, and KuCoin. Other connected exchanges appear with stream status `unsupported`.
+- **Not every exchange provides every type.** Bitget never produces `account.adl` or `account.liquidation`, and Binance produces them only for USD-M futures. KuCoin covers spot and margin only, so it produces `account.trade` and `account.order` but never `account.position`, `account.adl`, or `account.liquidation`. Unsupported types appear in the account's `unsupported_event_types`.
+- **Retention.** Events are kept for 7 days. Older events are deleted and are neither returned nor reported.
+- **Collection needs an active poll URL.** Portfobit collects exchange events only while you hold an active poll URL, so keep renewing it.
+- **Daily limit.** Each user can receive up to 2,000 exchange events per UTC day. Reaching it stops exchange-event collection for 7 days, after which it resumes automatically.
+- Events do not trigger account syncs or add to [activity history](/mcp/tools/activity-history). Both tools count toward your Portfobit rate limit and never call an exchange.
+
+---
+
+### `create_event_poll_url`
+
+Create a poll URL that tells whether you have new events, and return `head_cursor`, the starting cursor for `list_events`. Optionally change which event types are collected.
+
+**Write** · `event:read` · Plus or Pro · MCP only
+
+Each call issues a new URL; earlier URLs keep working until they expire. It also restarts collection, for example after a plan is restored. The first poll after creating a URL can report `has_new: true` even if `list_events` then returns nothing.
+
+#### Parameters
+
+<ParamField body="expires_in_hours" type="integer" default="24">
+  URL lifetime in hours, `1` to `168`.
+</ParamField>
+<ParamField body="event_types" type="string[]">
+  Non-empty subset of `account.trade`, `account.adl`, `account.liquidation`, `account.order`, and `account.position`. It replaces the user's setting for all agents. Omit it to keep the current setting; a user without a setting gets `account.trade`, `account.adl`, and `account.liquidation`. `stream.status` and `events.dropped` are always included and are not listed.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "expires_in_hours": 24 }
+```
+
+```json Result
+{
+  "data": {
+    "poll_url": "https://api.portfobit.com/signals/v1/events/uep1.Q2xhdWRlRXhhbXBsZVRva2VuUGF5bG9hZA.k7Gm2xQe9VbLr0sTqWfZ8A",
+    "expires_at": "2026-12-11T08:00:00Z",
+    "renew_after": "2026-12-11T02:00:00Z",
+    "head_cursor": "uec1.AAAAAAAAA-g",
+    "event_types": ["account.trade", "account.adl", "account.liquidation"],
+    "accounts": [
+      {
+        "account_id": "acc_01J2K7M9N3",
+        "venue": "bybit",
+        "supported_event_types": ["account.trade", "account.adl", "account.liquidation"],
+        "unsupported_event_types": [],
+        "stream": {
+          "status": "reconnecting",
+          "stop_reason": null,
+          "suspended_until": null,
+          "retry_attempt": 3,
+          "next_retry_at": "2026-12-10T08:15:00Z",
+          "last_error_at": "2026-12-10T07:55:00Z",
+          "exchange_error_code": "33004",
+          "exchange_error_message": "Your api key has expired."
+        }
+      },
+      {
+        "account_id": "acc_01J2K7M9N4",
+        "venue": "coinbase",
+        "supported_event_types": [],
+        "unsupported_event_types": ["account.trade", "account.adl", "account.liquidation"],
+        "stream": {
+          "status": "unsupported",
+          "stop_reason": null,
+          "suspended_until": null,
+          "retry_attempt": null,
+          "next_retry_at": null,
+          "last_error_at": null,
+          "exchange_error_code": null,
+          "exchange_error_message": null
+        }
+      }
+    ],
+    "poll": {
+      "recommended_interval_seconds": 60,
+      "max_requests_per_minute": 12
+    }
+  },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-10T08:00:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+#### Result
+
+<ResponseField name="poll_url" type="string">
+  The [poll URL](#poll-url). It is a bearer credential: keep it only in the host's scheduled-task configuration, never in chat or shared logs.
+</ResponseField>
+<ResponseField name="expires_at" type="string">
+  When the URL expires.
+</ResponseField>
+<ResponseField name="renew_after" type="string">
+  When to renew: 75% of the way through the URL's lifetime. Call this tool again between `renew_after` and `expires_at`.
+</ResponseField>
+<ResponseField name="head_cursor" type="string">
+  A cursor at the user's newest event. Use it only when you have no saved cursor or lost it. **Never overwrite a saved cursor with a new `head_cursor`**, or unread events are skipped.
+</ResponseField>
+<ResponseField name="event_types" type="string[]">
+  The user's optional event types after this call. Always-included types are not listed.
+</ResponseField>
+<ResponseField name="accounts" type="object[]">
+  Every available account of the user, including those on unsupported exchanges.
+  <Expandable title="properties">
+    <ResponseField name="account_id" type="string">Account ID.</ResponseField>
+    <ResponseField name="venue" type="string">Exchange ID, such as `bybit`.</ResponseField>
+    <ResponseField name="supported_event_types" type="string[]">Types from `event_types` this account can produce.</ResponseField>
+    <ResponseField name="unsupported_event_types" type="string[]">Types from `event_types` this account cannot produce.</ResponseField>
+    <ResponseField name="stream" type="object">The account's [stream state](#stream-state), without `account_id`, `venue`, and `last_event_at`.</ResponseField>
+  </Expandable>
+</ResponseField>
+<ResponseField name="poll" type="object">
+  `recommended_interval_seconds` (`60`) and `max_requests_per_minute` (`12`) for the poll URL.
+</ResponseField>
+
+If any account is `reconnecting` or `degraded`, tell the user its `exchange_error_code` and `exchange_error_message` right away, and suggest checking the exchange API key's expiry, IP allowlist, and permissions.
+
+---
+
+## Poll URL
+
+The poll URL is a plain HTTPS endpoint for the host's scheduled task. It is not called through MCP.
+
+```text
+GET https://api.portfobit.com/signals/v1/events/{token}
+```
+
+- It needs no API key, `Authorization` header, or request body. Query parameters are ignored.
+- Poll about every 60 seconds. Each URL accepts at most 12 requests per minute.
+- It only reports whether there is something new. It cannot read events, accounts, or balances, place orders, or change settings. Polling does not mark events as read and does not check the plan.
+- Responses are sent with `Cache-Control: no-store` and no CORS headers.
+
+A `200` response:
+
+```json
+{ "has_new": true, "expires_at": "2026-12-11T08:00:00Z" }
+```
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `has_new` | boolean | `true` when there are events newer than this authorization's read position, including `stream.status`. It is a wake-up hint, not a delivery guarantee; events are always read with `list_events`. |
+| `expires_at` | string | When this URL expires. |
+
+When collection stops, for example on the daily limit or an inactive plan, the URL keeps working: the resulting `stream.status` event sets `has_new` once so the agent can read the reason.
+
+Errors use the REST error format, with `error.code`, `error.message`, optional `error.details`, and `meta.request_id`:
+
+| HTTP | `code` | When | What the host does |
+| --- | --- | --- | --- |
+| `404` | `poll_url_not_found` | The URL is malformed or unknown. | Wake the agent to create a new URL. |
+| `410` | `poll_url_expired` | The URL expired. `details.expired_at` gives when. | Wake the agent to call `create_event_poll_url`. |
+| `410` | `poll_url_revoked` | The OAuth authorization or Developer API Key that created it was revoked. `details.reason` is `credential_revoked`. | Wake the agent; the user must authorize again. |
+| `429` | `rate_limited` | More than 12 requests in a minute for this URL. | Wait for the next run and poll less often. |
+| `503` | `unavailable` | The service is temporarily unavailable. | Wait for the next run. This does not mean the URL expired. |
+
+```json
+{
+  "error": {
+    "code": "poll_url_expired",
+    "message": "This poll URL has expired. Create a new one with create_event_poll_url.",
+    "details": { "expired_at": "2026-12-11T08:00:00Z" }
+  },
+  "meta": { "request_id": "req_01JEXAMPLE", "generated_at": "2026-12-11T08:00:05Z" }
+}
+```
+
+Revoking an OAuth authorization or Developer API Key revokes every poll URL it created. A Developer API Key that merely expires does not; its poll URLs keep working until their own `expires_at`. If you suspect a URL leaked, let it expire or revoke the agent's authorization under **Agents** in Portfobit Web.
+
+---
+
+### `list_events`
+
+Read the user's events after a cursor, in ascending `id` order.
+
+**Read** · `event:read` · Plus or Pro · MCP only
+
+After a successful call, this authorization's read position moves to `meta.next_cursor`, and the poll URL returns `has_new: false` until a newer event arrives.
+
+#### Parameters
+
+<ParamField body="cursor" type="string" required>
+  `head_cursor` from `create_event_poll_url` the first time, then `meta.next_cursor` from the previous call.
+</ParamField>
+<ParamField body="limit" type="integer" default="50">
+  Number of events, `1` to `100`.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "cursor": "uec1.AAAAAAAAA-g", "limit": 50 }
+```
+
+```json Result
+{
+  "data": [
+    {
+      "id": 1025,
+      "source": "exchange",
+      "type": "account.adl",
+      "account_id": "acc_01J2K7M9N3",
+      "occurred_at": "2026-12-10T08:00:01.123Z",
+      "created_at": "2026-12-10T08:00:02.010Z",
+      "data": {
+        "venue": "bybit",
+        "provider_data": { "execType": "AdlTrade" },
+        "adl": {
+          "symbol": "BTC/USDT:USDT",
+          "side": "sell",
+          "amount": 0.25,
+          "price": 98210.5,
+          "order_id": "1876543210",
+          "trade_id": "a1b2c3d4-0001",
+          "timestamp": 1796889601123,
+          "datetime": "2026-12-10T08:00:01.123Z"
+        }
+      }
+    }
+  ],
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-10T08:01:10Z",
+    "limit": 50,
+    "next_cursor": "uec1.AAAAAAAABAE",
+    "has_more": false,
+    "streams": [
+      {
+        "account_id": "acc_01J2K7M9N3",
+        "venue": "bybit",
+        "status": "live",
+        "stop_reason": null,
+        "suspended_until": null,
+        "last_event_at": "2026-12-10T08:00:01.402Z",
+        "retry_attempt": null,
+        "next_retry_at": null,
+        "last_error_at": null,
+        "exchange_error_code": null,
+        "exchange_error_message": null
+      }
+    ]
+  }
+}
+```
+
+</CodeGroup>
+
+#### Result
+
+`data` is an array of [event objects](#the-event-object).
+
+<ResponseField name="meta.next_cursor" type="string">
+  Cursor after the last returned event; equal to the input `cursor` when nothing was returned. Always present. **Save it before processing `data`**, so an interrupted run rereads the same events instead of skipping them.
+</ResponseField>
+<ResponseField name="meta.has_more" type="boolean">
+  `true` when more events are waiting. Call again immediately with `next_cursor`.
+</ResponseField>
+<ResponseField name="meta.limit" type="integer">
+  The `limit` applied.
+</ResponseField>
+<ResponseField name="meta.streams" type="object[]">
+  The [stream state](#stream-state) of every available account, including `account_id`, `venue`, and `last_event_at`.
+</ResponseField>
+
+Rereading a cursor within the retention period returns the same events. Event `id`s are stable, so drop any `id` you have already handled. A cursor older than the retention period is not an error; it simply returns the events that still exist.
+
+---
+
+## Stream state
+
+`accounts[].stream` from `create_event_poll_url` and `meta.streams[]` from `list_events` describe each account's exchange connection.
+
+<ResponseField name="status" type="enum">
+  `starting` (connecting for the first time), `live`, `reconnecting` (retrying, less than 1 hour since the first failure), `degraded` (failing for at least 1 hour), `stopped`, or `unsupported` (the exchange does not provide events, or none of the selected types). An account with several connections reports the worst one.
+</ResponseField>
+<ResponseField name="stop_reason" type="enum | null">
+  For `stopped`: `daily_event_limit`, `plan_inactive`, `account_removed`, `account_plan_limited`, or `no_active_poll_url` (every poll URL expired more than an hour ago). Otherwise `null`.
+</ResponseField>
+<ResponseField name="suspended_until" type="string | null">
+  When collection resumes automatically after `daily_event_limit`.
+</ResponseField>
+<ResponseField name="last_event_at" type="string | null">
+  When the account last produced an event. Only in `meta.streams[]`.
+</ResponseField>
+<ResponseField name="retry_attempt" type="integer | null">
+  Consecutive failed connection attempts in the current outage.
+</ResponseField>
+<ResponseField name="next_retry_at" type="string | null">
+  When Portfobit retries next.
+</ResponseField>
+<ResponseField name="last_error_at" type="string | null">
+  When the last connection attempt failed.
+</ResponseField>
+<ResponseField name="exchange_error_code" type="string | null">
+  The exchange's error code, as returned. `null` when the failure did not come from the exchange.
+</ResponseField>
+<ResponseField name="exchange_error_message" type="string | null">
+  The exchange's error message, with long token-like strings masked and truncated to 200 characters.
+</ResponseField>
+
+Exchange problems such as an expired API key, missing permissions, an IP allowlist, maintenance, or exchange rate limits are not tool errors. They appear here and as [`stream.status`](#stream-status) events. Portfobit retries on its own with increasing delays, and reconnects immediately after you update the account's API key in Portfobit Web, so an agent should report the error to the user instead of calling the tools repeatedly.
+
+---
+
+## The event object
+
+<ResponseField name="id" type="integer">
+  Event ID. Increasing for a user but not contiguous, and stable, so use it to drop duplicates. Do not build cursors from it.
+</ResponseField>
+<ResponseField name="source" type="enum">
+  `exchange` for exchange account events, or `system` for Portfobit delivery notices.
+</ResponseField>
+<ResponseField name="type" type="string">
+  The event type. See [Event types](#event-types).
+</ResponseField>
+<ResponseField name="account_id" type="string | null">
+  The account the event belongs to; `null` for `events.dropped`.
+</ResponseField>
+<ResponseField name="occurred_at" type="string">
+  When the event happened, from the exchange when it provides a time.
+</ResponseField>
+<ResponseField name="created_at" type="string">
+  When Portfobit stored the event.
+</ResponseField>
+<ResponseField name="data" type="object">
+  The type-specific payload described below.
+</ResponseField>
+
+Envelope times are UTC ISO 8601 strings. Payloads taken from CCXT unified structures follow the [CCXT response format](/mcp/tools/ccxt#response-format): JSON numbers, `timestamp` in Unix milliseconds, `datetime` in UTC ISO 8601, and no raw exchange `info`.
+
+### Event types
+
+| `type` | `source` | Description | Collected |
+| --- | --- | --- | --- |
+| `account.trade` | `exchange` | A fill on the account. | Optional, on by default |
+| `account.adl` | `exchange` | A fill the exchange marked as auto-deleveraging (ADL). | Optional, on by default |
+| `account.liquidation` | `exchange` | A fill or order the exchange marked as a liquidation. | Optional, on by default |
+| `account.order` | `exchange` | An order's status or filled amount changed. | Optional |
+| `account.position` | `exchange` | A position's size, side, entry price, margin mode, or leverage changed. | Optional |
+| `stream.status` | `exchange` | An account's exchange connection degraded, recovered, or stopped. | Always |
+| `events.dropped` | `system` | Some events could not be stored. | Always |
+
+Every `account.*` payload has `venue`, `provider_data`, and one object named after the type: `trade`, `order`, `position`, `adl`, or `liquidation`.
+
+`provider_data` holds a small allowlist of exchange fields that explain how an ADL or liquidation was identified, with exchange names and values unchanged. It is `{}` for other exchanges and for liquidations reported by the exchange's dedicated liquidation feed.
+
+| Venue | Field | Appears on | Values |
+| --- | --- | --- | --- |
+| `binance` | `clientOrderId` | USD-M `account.trade`, `account.adl` | `adl_autoclose` marks ADL; an `autoclose-` prefix marks a liquidation; a `settlement_autoclose-` prefix marks a delivery or delisting settlement. |
+| `okx` | `category` | `account.trade`, `account.order`, `account.adl` | For example `normal`, `adl`, `full_liquidation`, `partial_liquidation`, `delivery`. |
+| `bybit` | `execType` | `account.trade`, `account.adl`, `account.liquidation` | For example `Trade`, `AdlTrade`, `BustTrade`, `Settle`. |
+| `gate` | `finish_as` | Futures `account.order`, `account.adl` | For example `filled`, `cancelled`, `liquidated`, `auto_deleveraged`. |
+
+### `account.trade`
+
+`data.trade` is a [CCXT trade structure](https://github.com/ccxt/ccxt/wiki/Manual#trade-structure) with `id`, `order`, `timestamp`, `datetime`, `symbol`, `type`, `side`, `takerOrMaker`, `price`, `amount`, `cost`, `fee`, and `fees`. Any field the exchange does not provide is `null`; `fees` is an empty array when there are none. A negative `fee.cost` is a rebate.
+
+```json
+{
+  "id": 1024,
+  "source": "exchange",
+  "type": "account.trade",
+  "account_id": "acc_01J2K7M9N3",
+  "occurred_at": "2026-12-10T08:00:01.123Z",
+  "created_at": "2026-12-10T08:00:02.010Z",
+  "data": {
+    "venue": "bybit",
+    "provider_data": { "execType": "AdlTrade" },
+    "trade": {
+      "id": "a1b2c3d4-0001",
+      "order": "1876543210",
+      "timestamp": 1796889601123,
+      "datetime": "2026-12-10T08:00:01.123Z",
+      "symbol": "BTC/USDT:USDT",
+      "type": "market",
+      "side": "sell",
+      "takerOrMaker": "taker",
+      "price": 98210.5,
+      "amount": 0.25,
+      "cost": 24552.625,
+      "fee": { "currency": "USDT", "cost": 0, "rate": null },
+      "fees": [{ "currency": "USDT", "cost": 0, "rate": null }]
+    }
+  }
+}
+```
+
+### `account.order`
+
+`data.order` is a [CCXT order structure](https://github.com/ccxt/ccxt/wiki/Manual#order-structure) with `id`, `clientOrderId`, `timestamp`, `datetime`, `lastTradeTimestamp`, `lastUpdateTimestamp`, `symbol`, `type`, `side`, `timeInForce`, `postOnly`, `reduceOnly`, `price`, `triggerPrice`, `stopPrice`, `takeProfitPrice`, `stopLossPrice`, `amount`, `filled`, `remaining`, `cost`, `average`, `status`, `fee`, `fees`, and `trades`. `status` is `open`, `closed`, `canceled`, `expired`, or `rejected`. `trades` is usually empty; individual fills arrive as `account.trade` events.
+
+### `account.position`
+
+`data.position` is a [CCXT position structure](https://github.com/ccxt/ccxt/wiki/Manual#position-structure) with `id`, `symbol`, `timestamp`, `datetime`, `lastUpdateTimestamp`, `contracts`, `contractSize`, `side`, `hedged`, `notional`, `leverage`, `marginMode`, `entryPrice`, `markPrice`, `lastPrice`, `liquidationPrice`, `unrealizedPnl`, `realizedPnl`, `percentage`, `collateral`, `initialMargin`, `initialMarginPercentage`, `maintenanceMargin`, `maintenanceMarginPercentage`, `marginRatio`, `takeProfitPrice`, and `stopLossPrice`.
+
+An event is produced only when `contracts`, `side`, `entryPrice`, `marginMode`, or `leverage` changes, including when a position opens. Mark price, liquidation price, and unrealized PnL are included for reference, but their changes alone do not produce events. `contracts: 0` means the position was closed. Binance leaves many fields `null`.
+
+### `account.adl` and `account.liquidation`
+
+Both use the same Portfobit structure, in `data.adl` or `data.liquidation`. A fill produces one event per fill (and also an `account.trade`, if collected); an order or a liquidation-feed message produces one event each. Use `order_id` to group several fills of one ADL or liquidation.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `symbol` | string | Unified symbol. |
+| `side` | string \| null | `buy` or `sell`; `null` when the source does not say. |
+| `amount` | number | Filled amount, in the same unit as `account.trade` `amount`. |
+| `price` | number \| null | Fill price or average fill price. |
+| `order_id` | string \| null | The exchange's ADL or liquidation order ID. |
+| `trade_id` | string \| null | The fill ID, matching the related `account.trade` `data.trade.id`. |
+| `timestamp` | integer | When it happened, in Unix milliseconds. |
+| `datetime` | string | When it happened, in UTC ISO 8601. |
+
+```json
+{
+  "id": 1102,
+  "source": "exchange",
+  "type": "account.liquidation",
+  "account_id": "acc_01J2K7M9N5",
+  "occurred_at": "2026-12-10T09:10:00.000Z",
+  "created_at": "2026-12-10T09:10:01.000Z",
+  "data": {
+    "venue": "binance",
+    "provider_data": {},
+    "liquidation": {
+      "symbol": "ETH/USDT:USDT",
+      "side": "sell",
+      "amount": 2,
+      "price": 3320.5,
+      "order_id": "8886774",
+      "trade_id": "698759",
+      "timestamp": 1796893800000,
+      "datetime": "2026-12-10T09:10:00.000Z"
+    }
+  }
+}
+```
+
+### `stream.status`
+
+A change in one account's exchange connection. `data` has `venue`, `status`, and the [stream state](#stream-state) fields `stop_reason`, `suspended_until`, `retry_attempt`, `next_retry_at`, `last_error_at`, `exchange_error_code`, and `exchange_error_message`, plus:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `status` | enum | `degraded`: the connection has been failing for at least 1 hour, sent at most once per outage. `recovered`: every connection of the account is stable again, once per outage. `stopped`: every connection of the account stopped; see `stop_reason`. |
+| `disconnected_at` | string \| null | For `recovered`: when the outage began. |
+| `reconnected_at` | string \| null | For `recovered`: when the last connection came back. Events between `disconnected_at` and `reconnected_at` may be missing and are not backfilled; use the [history tools](/mcp/tools/activity-history) or [`ccxt_fetch_my_trades`](/mcp/tools/ccxt#ccxt_fetch_my_trades) to check. |
+
+`stop_reason` on an event is `daily_event_limit`, `plan_inactive`, `account_removed`, or `account_plan_limited`. After `plan_inactive`, restoring Plus and calling `create_event_poll_url` resumes collection.
+
+```json
+{
+  "id": 1150,
+  "source": "exchange",
+  "type": "stream.status",
+  "account_id": "acc_01J2K7M9N3",
+  "occurred_at": "2026-12-10T10:05:00.000Z",
+  "created_at": "2026-12-10T10:05:00.400Z",
+  "data": {
+    "venue": "bybit",
+    "status": "degraded",
+    "stop_reason": null,
+    "suspended_until": null,
+    "disconnected_at": null,
+    "reconnected_at": null,
+    "retry_attempt": 5,
+    "next_retry_at": "2026-12-10T11:25:00Z",
+    "last_error_at": "2026-12-10T10:05:00Z",
+    "exchange_error_code": "33004",
+    "exchange_error_message": "Your api key has expired."
+  }
+}
+```
+
+### `events.dropped`
+
+Some events could not be stored and will not be backfilled. `source` is `system` and `account_id` is `null`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `dropped_count` | integer | Total events not stored. |
+| `dropped_from` | string | Time of the first event not stored. |
+| `dropped_to` | string | Time of the last event not stored. |
+| `by_account_type` | object[] | `account_id` (nullable), `type`, and `count` for each affected account and type. |
+
+To review what was missed, call the matching history tool for each entry: [`list_trades`](/mcp/tools/activity-history#list_trades) or [`ccxt_fetch_my_trades`](/mcp/tools/ccxt#ccxt_fetch_my_trades) for trades, [`list_open_orders`](/mcp/tools/activity-history#list_open_orders) or [`ccxt_fetch_closed_orders`](/mcp/tools/ccxt#ccxt_fetch_closed_orders) for orders, [`list_account_positions`](/mcp/tools/accounts#list_account_positions) or [`ccxt_fetch_positions`](/mcp/tools/ccxt#ccxt_fetch_positions) for positions, and [`ccxt_fetch_my_liquidations`](/mcp/tools/ccxt#ccxt_fetch_my_liquidations) for liquidations.
+
+```json
+{
+  "id": 2048,
+  "source": "system",
+  "type": "events.dropped",
+  "account_id": null,
+  "occurred_at": "2026-12-10T11:00:03.000Z",
+  "created_at": "2026-12-10T11:00:03.000Z",
+  "data": {
+    "dropped_count": 16,
+    "dropped_from": "2026-12-10T11:00:01.200Z",
+    "dropped_to": "2026-12-10T11:00:02.900Z",
+    "by_account_type": [
+      { "account_id": "acc_01J2K7M9N3", "type": "account.trade", "count": 12 },
+      { "account_id": "acc_01J2K7M9N4", "type": "account.trade", "count": 4 }
+    ]
+  }
+}
+```
+
+---
+
+## Errors
+
+Both tools return [JSON-RPC errors](/mcp/conventions#errors) with these codes:
+
+| Code | When |
+| --- | --- |
+| `authentication_required` / `insufficient_scope` | The credential is invalid, or lacks `event:read`. |
+| `plan_required` | No active Plus or Pro subscription. `details.feature` is `event_delivery`. Tell the user a Plus or higher plan is required, and do not retry. |
+| `invalid_tool_input` | A value is out of range, `cursor` is missing, or `event_types` is empty or has an unknown type. |
+| `event_cursor_invalid` | The cursor cannot be read. Discard it and start again from a new `head_cursor`; events before that point are not returned. |
+| `rate_limited` | Your Portfobit rate limit was reached. Wait `retry_after_seconds`. |
+| `unavailable` | User events are temporarily unavailable. |

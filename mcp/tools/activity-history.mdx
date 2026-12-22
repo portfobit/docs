@@ -1,0 +1,657 @@
+---
+title: Activity and valuation history
+description: MCP tools for live open orders, stored order history, fills, ledger entries, deposits and withdrawals, history imports, and daily valuation history.
+---
+
+| Tool | Access | Scope | Plan | REST equivalent |
+| --- | --- | --- | --- | --- |
+| [`list_open_orders`](#list_open_orders) | Read | `order:read` | All | `GET /accounts/{account_id}/open-orders` |
+| [`get_open_order`](#get_open_order) | Read | `order:read` | All | `GET /accounts/{account_id}/open-orders/{venue_order_id}` |
+| [`list_order_history`](#list_order_history) | Read | `order:read` | Plus or Pro | `GET /order-history` |
+| [`list_trades`](#list_trades) | Read | `trade:read` | Plus or Pro | `GET /trades` |
+| [`list_ledger_entries`](#list_ledger_entries) | Read | `ledger:read` | Plus or Pro | `GET /ledger` |
+| [`list_transactions`](#list_transactions) | Read | `funding:read` | Plus or Pro | `GET /transactions` |
+| [`start_activity_history_import`](#start_activity_history_import) | Write | `activity:write` + type read scope | Plus or Pro | `POST /accounts/{account_id}/activity-history-imports` |
+| [`get_activity_history_import`](#get_activity_history_import) | Read | Type read scope | All | `GET /activity-history-imports/{import_id}` |
+| [`list_account_valuation_history`](#list_account_valuation_history) | Read | `account:read` | Plus or Pro | `GET /accounts/{account_id}/valuation-history` |
+| [`list_portfolio_valuation_history`](#list_portfolio_valuation_history) | Read | `portfolio:read` | Plus or Pro | `GET /portfolios/{portfolio_id}/valuation-history` |
+
+## Live orders and stored history
+
+- **Open orders are live.** `list_open_orders` and `get_open_order` query the exchange at call time. They identify orders by the exchange's `venue_order_id`.
+- **History is stored.** `list_order_history`, `list_trades`, `list_ledger_entries`, and `list_transactions` read records Portfobit has already collected. Their `id` values (`ord_…`, `trd_…`, `led_…`, `txn_…`) are Portfobit IDs. Never pass an `ord_…` ID to `get_open_order`, `cancel_order`, or `amend_order`.
+- To read the exchange directly instead of stored records, use the [CCXT tools](/mcp/tools/ccxt).
+
+The four stored-history tools return `meta.activity_history_collection`:
+
+```json
+{ "window_days": 7, "status": "incomplete" }
+```
+
+`incomplete` means the last 7 days of local history may be missing records. An empty `data` array then does not prove that the exchange has no activity. To fill a known gap, the user can request a [history import](#start_activity_history_import).
+
+The history tools use [cursor pagination](/mcp/conventions#pagination) and share these parameters:
+
+<ParamField body="account_id" type="string">
+  Only records from this account.
+</ParamField>
+<ParamField body="symbol" type="string">
+  Unified symbol, such as `BTC/USDT`.
+</ParamField>
+<ParamField body="from" type="string">
+  RFC 3339 UTC start, inclusive.
+</ParamField>
+<ParamField body="to" type="string">
+  RFC 3339 UTC end, exclusive.
+</ParamField>
+<ParamField body="limit" type="integer" default="50">
+  1–100.
+</ParamField>
+<ParamField body="cursor" type="string">
+  `meta.next_cursor` from the previous page. Omit for the first page.
+</ParamField>
+
+### Fees
+
+`fee` is a nullable `{cost, currency, rate}` object, and `fees` is a nullable array of the same shape. When `fees` is non-empty, use it instead of `fee`; do not add the two together.
+
+---
+
+### `list_open_orders`
+
+List an account's live open orders from the exchange.
+
+**Read** · `order:read` · REST: [`GET /accounts/{account_id}/open-orders`](/api-reference/activity/list-live-open-orders)
+
+#### Parameters
+
+<ParamField body="account_id" type="string" required>
+  Account ID. The account must be enabled and `active` or `syncing`.
+</ParamField>
+<ParamField body="symbol" type="string">
+  Unified symbol, such as `BTC/USDT`. Provide it whenever the market is known, and always for Binance and KuCoin. An exchange that needs it returns `symbol_required` when it is missing.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "account_id": "acc_01JEXAMPLE", "symbol": "BTC/USDT" }
+```
+
+```json Result
+{
+  "data": [
+    {
+      "account_id": "acc_01JEXAMPLE",
+      "venue": "binance",
+      "venue_order_id": "12345",
+      "client_order_id": "cli_123",
+      "symbol": "BTC/USDT",
+      "type": "stop_loss_limit",
+      "time_in_force": "GTC",
+      "side": "sell",
+      "status": "open",
+      "price": "59000",
+      "amount": "0.1",
+      "filled": "0.02",
+      "remaining": "0.08",
+      "average": "59950",
+      "cost": "1199",
+      "fee": { "cost": "1.199", "currency": "USDT", "rate": "0.001" },
+      "reduce_only": true,
+      "post_only": false,
+      "trigger_price": "60000",
+      "stop_loss_price": "59000",
+      "take_profit_price": "65000",
+      "placed_at": "2026-12-21T08:00:00Z",
+      "last_trade_at": "2026-12-21T08:00:30Z"
+    }
+  ],
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:03:00Z",
+    "as_of": "2026-12-21T08:03:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### `get_open_order`
+
+Get one live open order from the exchange.
+
+**Read** · `order:read` · REST: [`GET /accounts/{account_id}/open-orders/{venue_order_id}`](/api-reference/activity/get-one-live-open-order)
+
+#### Parameters
+
+<ParamField body="account_id" type="string" required>
+  Account ID.
+</ParamField>
+<ParamField body="venue_order_id" type="string" required>
+  The exchange's order ID. Not a Portfobit `ord_…` ID.
+</ParamField>
+<ParamField body="symbol" type="string">
+  Unified symbol, for exchanges that require it.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "account_id": "acc_01JEXAMPLE", "venue_order_id": "12345", "symbol": "BTC/USDT" }
+```
+
+```json Result
+{
+  "data": { "venue_order_id": "12345", "status": "open", "...": "Same fields as list_open_orders" },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:03:00Z",
+    "as_of": "2026-12-21T08:03:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### `list_order_history`
+
+List stored orders that reached a terminal state.
+
+**Read** · `order:read` · Plus or Pro · REST: [`GET /order-history`](/api-reference/activity/list-local-terminal-order-history)
+
+#### Parameters
+
+Takes the [shared history parameters](#live-orders-and-stored-history), plus:
+
+<ParamField body="status" type="enum">
+  `closed`, `canceled`, `expired`, or `rejected`.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "account_id": "acc_01JEXAMPLE", "status": "closed", "from": "2026-12-14T00:00:00Z" }
+```
+
+```json Result
+{
+  "data": [
+    {
+      "id": "ord_01JEXAMPLE",
+      "account_id": "acc_01JEXAMPLE",
+      "venue": "binance",
+      "venue_order_id": "12345",
+      "client_order_id": "cli_123",
+      "symbol": "BTC/USDT",
+      "type": "stop_loss_limit",
+      "time_in_force": "GTC",
+      "side": "sell",
+      "status": "closed",
+      "price": "59000",
+      "amount": "0.1",
+      "filled": "0.1",
+      "remaining": "0",
+      "average": "59800",
+      "cost": "5980",
+      "fee": { "cost": "5.98", "currency": "USDT", "rate": "0.001" },
+      "reduce_only": true,
+      "post_only": false,
+      "trigger_price": "60000",
+      "stop_loss_price": "59000",
+      "take_profit_price": "65000",
+      "placed_at": "2026-12-21T08:00:00Z",
+      "last_trade_at": "2026-12-21T08:02:00Z",
+      "terminal_at": "2026-12-21T08:02:00Z",
+      "terminal_observed_at": "2026-12-21T08:03:00Z"
+    }
+  ],
+  "meta": {
+    "limit": 50,
+    "next_cursor": null,
+    "has_next": false,
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:03:00Z",
+    "activity_history_collection": { "window_days": 7, "status": "complete" }
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### `list_trades`
+
+List stored fills.
+
+**Read** · `trade:read` · Plus or Pro · REST: [`GET /trades`](/api-reference/activity/list-fills-and-execution-history)
+
+#### Parameters
+
+Takes the [shared history parameters](#live-orders-and-stored-history).
+
+<CodeGroup>
+
+```json Arguments
+{ "symbol": "BTC/USDT", "limit": 20 }
+```
+
+```json Result
+{
+  "data": [
+    {
+      "id": "trd_01JEXAMPLE",
+      "account_id": "acc_01JEXAMPLE",
+      "venue": "binance",
+      "venue_trade_id": "fill_987",
+      "venue_order_id": "12345",
+      "symbol": "BTC/USDT",
+      "order_type": "limit",
+      "side": "buy",
+      "price": "60000",
+      "amount": "0.1",
+      "cost": "6000",
+      "taker_or_maker": "maker",
+      "fee": { "cost": "6", "currency": "USDT", "rate": "0.001" },
+      "fees": [
+        { "cost": "6", "currency": "USDT", "rate": "0.001" },
+        { "cost": "0.00002", "currency": "BNB", "rate": "0.000000003333333333" }
+      ],
+      "executed_at": "2026-12-21T08:02:00Z"
+    }
+  ],
+  "meta": {
+    "limit": 20,
+    "next_cursor": null,
+    "has_next": false,
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:03:00Z",
+    "activity_history_collection": { "window_days": 7, "status": "complete" }
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### `list_ledger_entries`
+
+List stored ledger entries, including fees, rebates, funding payments, trades, and internal movements.
+
+**Read** · `ledger:read` · Plus or Pro · REST: [`GET /ledger`](/api-reference/activity/list-ledger-entries)
+
+#### Parameters
+
+Takes the [shared history parameters](#live-orders-and-stored-history), plus:
+
+<ParamField body="entry_type" type="string">
+  Entry type, such as `funding`.
+</ParamField>
+<ParamField body="asset" type="string">
+  Asset symbol, such as `USDT`.
+</ParamField>
+<ParamField body="venue_symbol" type="string">
+  The exchange-native market ID, such as `BTCUSDT`. Use `symbol` for the unified symbol.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "entry_type": "funding", "asset": "USDT" }
+```
+
+```json Result
+{
+  "data": [
+    {
+      "id": "led_01JEXAMPLE",
+      "account_id": "acc_01JEXAMPLE",
+      "venue": "binance",
+      "venue_entry_id": "1502190862293484880",
+      "entry_type": "funding",
+      "asset": "USDT",
+      "symbol": "BTC/USDT:USDT",
+      "venue_symbol": "BTCUSDT",
+      "direction": "out",
+      "venue_entry_type": "FUNDING_FEE",
+      "status": "ok",
+      "amount": "0.00278793",
+      "fee": { "cost": "0.0001", "currency": "USDT" },
+      "before_balance": "100",
+      "after_balance": "99.99711207",
+      "venue_reference_id": "trade_987",
+      "occurred_at": "2026-12-21T00:00:00Z"
+    }
+  ],
+  "meta": {
+    "limit": 50,
+    "next_cursor": null,
+    "has_next": false,
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:03:00Z",
+    "activity_history_collection": { "window_days": 7, "status": "complete" }
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### `list_transactions`
+
+List stored deposits and withdrawals, plus any transfers the exchange reports in the same history. Read-only: it never initiates a transfer or withdrawal.
+
+**Read** · `funding:read` · Plus or Pro · REST: [`GET /transactions`](/api-reference/activity/list-cex-deposit-withdrawal-and-visible-transfer-history)
+
+#### Parameters
+
+Takes the [shared history parameters](#live-orders-and-stored-history) except `symbol`, plus:
+
+<ParamField body="type" type="enum">
+  `deposit`, `withdrawal`, or `transfer`.
+</ParamField>
+<ParamField body="status" type="string">
+  Exchange transaction status.
+</ParamField>
+<ParamField body="asset" type="string">
+  Asset symbol, such as `USDT`.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "type": "withdrawal" }
+```
+
+```json Result
+{
+  "data": [
+    {
+      "id": "txn_01JEXAMPLE",
+      "account_id": "acc_01JEXAMPLE",
+      "venue": "binance",
+      "venue_transaction_id": "wd_1",
+      "type": "withdrawal",
+      "status": "ok",
+      "asset": "XRP",
+      "amount": "1000",
+      "fee": { "cost": "0.25", "currency": "XRP", "rate": "0.00025" },
+      "network": "XRP",
+      "txid_masked": "abc...789",
+      "address_from_masked": "rSrc...8Kp",
+      "address_masked": "rDst...2Lm",
+      "address_to_masked": "rDst...2Lm",
+      "tag_from_masked": "10...01",
+      "tag_masked": "98...21",
+      "tag_to_masked": "98...21",
+      "occurred_at": "2026-12-20T08:00:00Z",
+      "status_updated_at": "2026-12-20T08:03:00Z"
+    }
+  ],
+  "meta": {
+    "limit": 50,
+    "next_cursor": null,
+    "has_next": false,
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:03:00Z",
+    "activity_history_collection": { "window_days": 7, "status": "complete" }
+  }
+}
+```
+
+</CodeGroup>
+
+Transaction IDs, addresses, and tags are masked.
+
+---
+
+### `start_activity_history_import`
+
+Start an asynchronous import of older or missing history for one account and activity type. It uses your exchange API quota and writes the returned records to Portfobit. It never places orders or moves assets, and needs no trading OTP.
+
+**Write** · `activity:write` and the activity type's read scope · Plus or Pro · REST: [`POST /accounts/{account_id}/activity-history-imports`](/api-reference/activity/start-a-bounded-activity-history-import)
+
+<Warning>
+Call this only after the user explicitly names the account, activity type, and time range. Do not call it just to look something up, and do not widen the range automatically.
+</Warning>
+
+#### Parameters
+
+<ParamField body="account_id" type="string" required>
+  Account ID. The account must be enabled and `active` or `syncing`.
+</ParamField>
+<ParamField body="activity_type" type="enum" required>
+  `order_history`, `trades`, `ledger`, or `transactions`. The matching read scope (`order:read`, `trade:read`, `ledger:read`, or `funding:read`) is also required.
+</ParamField>
+<ParamField body="from" type="string" required>
+  RFC 3339 UTC start, inclusive. Not in the future.
+</ParamField>
+<ParamField body="to" type="string" required>
+  RFC 3339 UTC end, exclusive.
+</ParamField>
+<ParamField body="symbol" type="string">
+  Unified symbol, such as `BTC/USDT`, to import one market only.
+</ParamField>
+<ParamField body="idempotency_key" type="string" required>
+  A new key for this import.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{
+  "account_id": "acc_01JEXAMPLE",
+  "activity_type": "trades",
+  "from": "2026-12-01T00:00:00Z",
+  "to": "2026-12-08T00:00:00Z",
+  "symbol": "BTC/USDT",
+  "idempotency_key": "import-trades-dec-w1"
+}
+```
+
+```json Result
+{
+  "data": {
+    "id": "ahi_01JEXAMPLE",
+    "account_id": "acc_01JEXAMPLE",
+    "venue": "binance",
+    "activity_type": "trades",
+    "symbol": "BTC/USDT",
+    "requested_from": "2026-12-01T00:00:00Z",
+    "requested_to": "2026-12-08T00:00:00Z",
+    "status": "queued",
+    "fetched_count": 0,
+    "written_count": 0,
+    "skipped_count": 0,
+    "page_count": 0,
+    "failure_code": null,
+    "failure_message": null,
+    "started_at": null,
+    "completed_at": null,
+    "deadline_at": "2026-12-21T08:05:00Z"
+  },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:00:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+**Daily budget.** Each exchange credential has 168 work units per UTC day, and each requested hour costs one unit, so a 7-day range uses a full day's budget. The remaining budget is not exposed. When it runs out, the tool returns `activity_history_import_rate_limited`. Do not split a wider range into several calls or retry automatically to get around the limit; ask the user to choose a range or try again later.
+
+Exchanges differ in how far back their history goes. An older range can be rejected, return partial records, or return nothing, so do not promise complete data.
+
+---
+
+### `get_activity_history_import`
+
+Get the status of an import.
+
+**Read** · The activity type's read scope · REST: [`GET /activity-history-imports/{import_id}`](/api-reference/activity/get-an-activity-history-import)
+
+#### Parameters
+
+<ParamField body="import_id" type="string" required>
+  Import ID (`ahi_…`).
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "import_id": "ahi_01JEXAMPLE" }
+```
+
+```json Result
+{
+  "data": {
+    "id": "ahi_01JEXAMPLE",
+    "activity_type": "trades",
+    "status": "succeeded",
+    "fetched_count": 42,
+    "written_count": 40,
+    "skipped_count": 2,
+    "page_count": 1,
+    "failure_code": null,
+    "failure_message": null,
+    "...": "Same fields as start_activity_history_import"
+  },
+  "meta": {
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:02:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+`status` is `queued`, `running`, `succeeded`, or `failed`. A `failed` import may already have written some records; they are not rolled back. Read the counts and `failure_code`, then query the matching history tool. An import still queued or running at `deadline_at` fails with `activity_history_import_interrupted` and is not retried automatically.
+
+---
+
+### `list_account_valuation_history`
+
+List an account's daily net asset value (NAV) snapshots with risk and freshness.
+
+**Read** · `account:read` · Plus or Pro · REST: [`GET /accounts/{account_id}/valuation-history`](/api-reference/valuation/list-daily-account-valuation-history)
+
+#### Parameters
+
+<ParamField body="account_id" type="string" required>
+  Account ID.
+</ParamField>
+<ParamField body="reporting_currency" type="enum" default="USD">
+  Only `USD` is supported.
+</ParamField>
+<ParamField body="from" type="string">
+  RFC 3339 UTC start.
+</ParamField>
+<ParamField body="to" type="string">
+  RFC 3339 UTC end.
+</ParamField>
+<ParamField body="limit" type="integer" default="50">
+  1–100.
+</ParamField>
+<ParamField body="cursor" type="string">
+  `meta.next_cursor` from the previous page.
+</ParamField>
+
+<CodeGroup>
+
+```json Arguments
+{ "account_id": "acc_01JEXAMPLE", "from": "2026-12-01T00:00:00Z" }
+```
+
+```json Result
+{
+  "data": [
+    {
+      "id": "avs_01JEXAMPLE",
+      "account_id": "acc_01JEXAMPLE",
+      "reporting_currency": "USD",
+      "net_asset_value": "26206.51",
+      "risk": {
+        "status": "available",
+        "level": "low",
+        "model_version": "risk_v1",
+        "as_of": "2026-12-21T00:00:00Z",
+        "reasons": [],
+        "metrics": { "gross_exposure": "0", "gross_leverage": null }
+      },
+      "source_as_of": "2026-12-21T00:18:22Z",
+      "price_as_of": "2026-12-21T00:20:00Z",
+      "as_of": "2026-12-21T00:00:00Z"
+    }
+  ],
+  "meta": {
+    "limit": 50,
+    "next_cursor": null,
+    "has_next": false,
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:03:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+`as_of` is the UTC day the snapshot represents. `source_as_of` and `price_as_of` show when the account data and prices were actually sampled; `price_as_of` can be `null` for a zero NAV. `net_asset_value` is a valuation, not profit and loss: these tools do not return or support inferring P&L or returns.
+
+---
+
+### `list_portfolio_valuation_history`
+
+List a portfolio's daily NAV snapshots with risk and freshness.
+
+**Read** · `portfolio:read` · Plus or Pro · REST: [`GET /portfolios/{portfolio_id}/valuation-history`](/api-reference/valuation/list-daily-portfolio-valuation-history)
+
+#### Parameters
+
+<ParamField body="portfolio_id" type="string" required>
+  Portfolio ID or `global`.
+</ParamField>
+
+Plus `reporting_currency`, `from`, `to`, `limit`, and `cursor`, as for [`list_account_valuation_history`](#list_account_valuation_history).
+
+<CodeGroup>
+
+```json Arguments
+{ "portfolio_id": "global", "from": "2026-12-01T00:00:00Z" }
+```
+
+```json Result
+{
+  "data": [
+    {
+      "id": "pvs_01JEXAMPLE",
+      "portfolio_id": "global",
+      "reporting_currency": "USD",
+      "net_asset_value": "26206.51",
+      "account_count": 1,
+      "risk": { "status": "available", "level": "low", "model_version": "risk_v1", "as_of": "2026-12-21T00:00:00Z", "reasons": [], "metrics": {} },
+      "source_as_of": "2026-12-21T00:18:22Z",
+      "price_as_of": "2026-12-21T00:20:00Z",
+      "as_of": "2026-12-21T00:00:00Z"
+    }
+  ],
+  "meta": {
+    "limit": 50,
+    "next_cursor": null,
+    "has_next": false,
+    "request_id": "req_01JEXAMPLE",
+    "generated_at": "2026-12-21T08:03:00Z"
+  }
+}
+```
+
+</CodeGroup>
+
+`account_count` is the number of accounts included in that day's snapshot.

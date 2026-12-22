@@ -1,0 +1,64 @@
+---
+title: Authentication
+description: Authorize an MCP client with browser OAuth or a scoped Developer API Key, and choose its scopes.
+---
+
+Every request to `https://mcp.portfobit.com/v1/mcp` must be authenticated. There is no anonymous MCP access.
+
+## OAuth (recommended)
+
+Interactive clients such as Claude Code, Codex, and Cursor use browser OAuth:
+
+1. Add the server URL to the client without an `Authorization` header.
+2. Start the client's login command. The client discovers Portfobit's authorization server from the server's OAuth metadata.
+3. Sign in to Portfobit in the browser and choose the scopes you want to grant.
+
+The client receives an access token bound to the Portfobit MCP server and refreshes it automatically. An MCP OAuth token cannot be used with the REST API; sending it to `/api/v1/*` returns `401 authentication_required`.
+
+Do not add a static `Authorization` header to an OAuth connection. Clients commonly prefer that header and skip OAuth.
+
+Review each grant in Portfobit Web under **Agents**, and revoke access when a client or device should no longer connect.
+
+## Developer API Key
+
+Clients that do not support OAuth, as well as headless deployments, can send a scoped Developer API Key:
+
+```http
+Authorization: Bearer <PORTFOBIT_API_KEY>
+```
+
+`X-Portfobit-OpenAPI-Key: <PORTFOBIT_API_KEY>` is also accepted. Create a dedicated key for each deployment so it can be revoked independently. See [Create an API key](/guides/create-api-key).
+
+<Warning>
+Never paste a key into a chat prompt, commit it to source control, or use an exchange credential here.
+</Warning>
+
+## Scopes
+
+Scopes are shared with the REST API, except `ccxt:read` and `event:read`, which apply only to MCP tools. Each tool lists the scope it requires.
+
+| Scope | Default | Grants |
+| --- | --- | --- |
+| `account:read` | On | Connectors, accounts, balances, positions, summaries, valuation history, and sync status. |
+| `account:write` | On | Account connections, account tag replacement, and manual synchronization. |
+| `portfolio:read` | On | Portfolio definitions, aggregation reads, and valuation history. |
+| `portfolio:write` | On | Portfolio creation, updates, deletion, and membership. |
+| `order:read` | On | Current open orders and order history. |
+| `trade:read` | On | Fills and execution history. |
+| `ledger:read` | On | Ledger entries, including fees, rebates, funding, and internal movements. |
+| `funding:read` | On | Read-only deposit and withdrawal history. It does not authorize withdrawals. |
+| `marketdata:read` | On | Market definitions, quotes, candles, order books, and funding rates from your connected exchanges. |
+| `ccxt:read` | On | Direct reads of your connected exchange accounts through the `ccxt_` tools. |
+| `event:read` | On | New-event signals and account trade, ADL, liquidation, order, position, and connection events through the [event tools](/mcp/tools/events). Requires Plus or Pro. |
+| `audit:read` | Off | Security audit events and protected action audit history. |
+| `activity:write` | Off | Bounded activity-history imports. The matching activity read scope is also required. |
+| `trade:write` | Off | Protected order placement, cancellation, and amendment. |
+| `transfer:write` | Off | Protected internal transfers within the same exchange account. |
+
+Grant only the scopes your agent needs. There is no withdrawal scope.
+
+A tool called without its scope fails with `insufficient_scope`, and `error.data.details.required_scopes` lists what is missing. Signing in again from the client lets you grant the additional scope; existing authorizations keep working for every other tool.
+
+## Plans
+
+Some tools require an active Plus or Pro subscription; the [tool catalog](/mcp/overview#tool-catalog) marks them. A Free account calling one receives `plan_required`. See [Plans, Features, and Limits](/guides/plans-and-limits).
