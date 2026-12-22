@@ -25,7 +25,7 @@ Interactive MCP clients such as Codex and Claude Code use OAuth and do not need 
 | `ledger:read` | Read ledger entries, including fees, rebates, funding, and internal movements. |
 | `funding:read` | Read masked CEX deposit and withdrawal history; it never authorizes a withdrawal. |
 | `marketdata:read` | Read quotes and bounded OHLCV from a connected CEX. |
-| `ccxt:read` | Read balances, positions, orders, trades, ledger entries, and deposit, withdrawal, and transfer history directly from a connected exchange through MCP `ccxt_` tools. |
+| `ccxt:read` | Read balances, positions, orders, trades, ledger entries, deposit, withdrawal, and transfer history, order books, and funding rates directly from a connected exchange through MCP `ccxt_` tools. Requires Plus or Pro. |
 | `event:read` | Receive new-event signals and read account trade, ADL, and liquidation events through the MCP `create_event_poll_url` and `list_events` tools. Requires Plus or Pro. |
 | `activity:write` | Start a bounded Plus or Pro activity-history import. It cannot place orders or move assets. |
 | `trade:write` | Place, cancel, bulk-cancel, and natively amend orders through the protected-action flow. |

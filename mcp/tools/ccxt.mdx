@@ -9,11 +9,11 @@ Other Portfobit tools, such as `list_trades` and `list_ledger_entries`, read rec
 
 | Tool | Scope | Plan |
 | --- | --- | --- |
-| [`ccxt_fetch_funding_rate`](#ccxt_fetch_funding_rate) | `marketdata:read` | All |
-| [`ccxt_fetch_funding_rate_history`](#ccxt_fetch_funding_rate_history) | `marketdata:read` | All |
-| [`ccxt_fetch_order_book`](#ccxt_fetch_order_book) | `marketdata:read` | All |
-| [`ccxt_fetch_balance`](#ccxt_fetch_balance) | `ccxt:read` | All |
-| [`ccxt_fetch_positions`](#ccxt_fetch_positions) | `ccxt:read` | All |
+| [`ccxt_fetch_funding_rate`](#ccxt_fetch_funding_rate) | `ccxt:read` | Plus or Pro |
+| [`ccxt_fetch_funding_rate_history`](#ccxt_fetch_funding_rate_history) | `ccxt:read` | Plus or Pro |
+| [`ccxt_fetch_order_book`](#ccxt_fetch_order_book) | `ccxt:read` | Plus or Pro |
+| [`ccxt_fetch_balance`](#ccxt_fetch_balance) | `ccxt:read` | Plus or Pro |
+| [`ccxt_fetch_positions`](#ccxt_fetch_positions) | `ccxt:read` | Plus or Pro |
 | [`ccxt_fetch_my_trades`](#ccxt_fetch_my_trades) | `ccxt:read` | Plus or Pro |
 | [`ccxt_fetch_closed_orders`](#ccxt_fetch_closed_orders) | `ccxt:read` | Plus or Pro |
 | [`ccxt_fetch_canceled_orders`](#ccxt_fetch_canceled_orders) | `ccxt:read` | Plus or Pro |
@@ -24,10 +24,12 @@ Other Portfobit tools, such as `list_trades` and `list_ledger_entries`, read rec
 | [`ccxt_fetch_transfers`](#ccxt_fetch_transfers) | `ccxt:read` | Plus or Pro |
 | [`ccxt_fetch_positions_history`](#ccxt_fetch_positions_history) | `ccxt:read` | Plus or Pro |
 | [`ccxt_fetch_my_liquidations`](#ccxt_fetch_my_liquidations) | `ccxt:read` | Plus or Pro |
-| [`ccxt_list_methods`](#ccxt_list_methods) | Any valid credential | All |
-| [`ccxt_call`](#ccxt_call) | The called method's scope | The called method's plan |
+| [`ccxt_list_methods`](#ccxt_list_methods) | `ccxt:read` | Plus or Pro |
+| [`ccxt_call`](#ccxt_call) | `ccxt:read` | Plus or Pro |
 
-`ccxt:read` is selected by default when you authorize an agent or create a Developer API Key, and you can clear it. An authorization without `ccxt:read` keeps working for every other tool; account reads return `insufficient_scope` until you authorize again with it.
+Every `ccxt_` tool, including `ccxt_list_methods` and every method you run through `ccxt_call`, requires the `ccxt:read` scope and an active Plus or Pro subscription. On Free, these tools return `plan_required`.
+
+`ccxt:read` is selected by default when you authorize an agent or create a Developer API Key, and you can clear it. An authorization without `ccxt:read` keeps working for every other tool; every `ccxt_` tool returns `insufficient_scope` until you authorize again with it.
 
 ## Routing
 
@@ -59,7 +61,7 @@ A successful call returns `data` in CCXT unified field names, types, units, and 
 | `invalid_tool_input` | Arguments do not match the method's schema, `limit` is out of range, or a `params` field is not registered. |
 | `invalid_market_symbol` / `symbol_required` | The exchange does not list the symbol, or requires an exact symbol. |
 | `ccxt_method_unsupported` | The method is not open for the exchange, or is a write, withdrawal, or other method outside the read-only boundary. |
-| `plan_required` / `resource_plan_limited` | The method needs Plus or Pro, or the account is limited by the current plan. |
+| `plan_required` / `resource_plan_limited` | Your plan is not Plus or Pro, or the account is limited by the current plan. |
 | `resource_not_found` / `provider_permission_denied` | The account does not exist for you, or the exchange rejected its credentials. |
 | `market_venue_not_available` | None of your connected exchanges can serve this market request. |
 | `rate_limited` / `market_upstream_rate_limited` / `upstream_rate_limited` | Your Portfobit rate limit or the exchange's limit was reached. |
@@ -73,7 +75,7 @@ A successful call returns `data` in CCXT unified field names, types, units, and 
 
 Get the current funding rate of one perpetual contract, with the exchange's settlement times.
 
-**Read** · `marketdata:read` · MCP only
+**Read** · `ccxt:read` · Plus or Pro · MCP only
 
 #### Parameters
 
@@ -122,7 +124,7 @@ Get the current funding rate of one perpetual contract, with the exchange's sett
 
 Get one page of historical funding rates for one perpetual contract.
 
-**Read** · `marketdata:read` · MCP only
+**Read** · `ccxt:read` · Plus or Pro · MCP only
 
 #### Parameters
 
@@ -175,7 +177,7 @@ Get one page of historical funding rates for one perpetual contract.
 
 Get the order book of one market.
 
-**Read** · `marketdata:read` · MCP only
+**Read** · `ccxt:read` · Plus or Pro · MCP only
 
 #### Parameters
 
@@ -231,7 +233,7 @@ These tools read the account's live state on the exchange. Use them to verify th
 
 Get the account's current exchange balance.
 
-**Read** · `ccxt:read` · MCP only
+**Read** · `ccxt:read` · Plus or Pro · MCP only
 
 #### Parameters
 
@@ -256,7 +258,7 @@ Get the account's current exchange balance.
 
 Get the account's current exchange positions.
 
-**Read** · `ccxt:read` · MCP only
+**Read** · `ccxt:read` · Plus or Pro · MCP only
 
 #### Parameters
 
@@ -282,7 +284,7 @@ Get the account's current exchange positions.
 
 ## Account history
 
-These tools read the account's history directly from the exchange, not from Portfobit's database. They require `ccxt:read` and an active Plus or Pro subscription, and share these parameters:
+These tools read the account's history directly from the exchange, not from Portfobit's database, and share these parameters:
 
 <ParamField body="account_id" type="string" required>
   Account ID.
@@ -440,7 +442,7 @@ Get the account's liquidation events. Not supported on OKX.
 
 List the read-only methods open for one exchange, sorted by name. Listing makes no exchange request.
 
-**Read** · Any valid credential · MCP only
+**Read** · `ccxt:read` · Plus or Pro · MCP only
 
 #### Parameters
 
@@ -459,8 +461,8 @@ List the read-only methods open for one exchange, sorted by name. Listing makes 
   "data": [
     {
       "method": "fetch_funding_rate_history",
-      "scope": "marketdata:read",
-      "required_entitlement": null,
+      "scope": "ccxt:read",
+      "required_entitlement": "ccxt_tools",
       "account_required": false,
       "market_types": ["swap"],
       "implementation": "native",
@@ -493,9 +495,9 @@ Each entry gives the required scope and plan entitlement, whether `account_id` i
 
 ### `ccxt_call`
 
-Run one method from `ccxt_list_methods` by its CCXT Python name. A method that has a dedicated tool behaves the same through `ccxt_call`, with the same scope, plan, arguments, output, and limits.
+Run one method from `ccxt_list_methods` by its CCXT Python name. A method that has a dedicated tool behaves the same through `ccxt_call`, with the same arguments, output, and limits.
 
-**Read** · The called method's scope and plan · MCP only
+**Read** · `ccxt:read` · Plus or Pro · MCP only
 
 #### Parameters
 

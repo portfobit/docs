@@ -27,7 +27,7 @@ For OpenAPI integrations, select only the scopes required by the endpoints your 
 | `ledger:read` | Ledger entries, including fees, rebates, funding, trades, and internal movements. |
 | `funding:read` | Read-only CEX deposit and withdrawal history. This does not authorize withdrawals. |
 | `marketdata:read` | Market definitions, classifications, precision/limits, quotes and bounded OHLCV from a CEX already connected by the current user. |
-| `ccxt:read` | MCP-only [`ccxt_`](/mcp/tools/ccxt) account reads directly from a connected exchange: balances, positions, orders, trades, ledger entries, and deposit, withdrawal, and transfer history. |
+| `ccxt:read` | MCP-only [`ccxt_`](/mcp/tools/ccxt) reads directly from a connected exchange: balances, positions, orders, trades, ledger entries, deposit, withdrawal, and transfer history, order books, and funding rates. Requires Plus or Pro. |
 | `event:read` | MCP-only `create_event_poll_url` and `list_events`: new-event signals and account trade, ADL, and liquidation events. Requires Plus or Pro. |
 | `activity:write` | Start a bounded Plus or Pro activity-history import. The corresponding activity read scope is also required. |
 | `trade:write` | Protected order placement, cancellation, bulk cancellation, and native amendment. |

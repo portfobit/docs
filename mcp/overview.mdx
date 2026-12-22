@@ -119,15 +119,15 @@ Access types: **Read** tools never change your accounts, portfolios, or exchange
 
 ### [CCXT (MCP only)](/mcp/tools/ccxt)
 
-These tools query a connected exchange at call time and return [CCXT unified structures](https://github.com/ccxt/ccxt/wiki/Manual#unified-api). They store nothing and have no REST equivalent.
+These tools query a connected exchange at call time and return [CCXT unified structures](https://github.com/ccxt/ccxt/wiki/Manual#unified-api). They store nothing, have no REST equivalent, and all require `ccxt:read` and an active Plus or Pro subscription.
 
 | Tool | Access | Requires |
 | --- | --- | --- |
-| [`ccxt_fetch_funding_rate`](/mcp/tools/ccxt#ccxt_fetch_funding_rate) | Read | `marketdata:read` |
-| [`ccxt_fetch_funding_rate_history`](/mcp/tools/ccxt#ccxt_fetch_funding_rate_history) | Read | `marketdata:read` |
-| [`ccxt_fetch_order_book`](/mcp/tools/ccxt#ccxt_fetch_order_book) | Read | `marketdata:read` |
-| [`ccxt_fetch_balance`](/mcp/tools/ccxt#ccxt_fetch_balance) | Read | `ccxt:read` |
-| [`ccxt_fetch_positions`](/mcp/tools/ccxt#ccxt_fetch_positions) | Read | `ccxt:read` |
+| [`ccxt_fetch_funding_rate`](/mcp/tools/ccxt#ccxt_fetch_funding_rate) | Read | `ccxt:read`, Plus or Pro |
+| [`ccxt_fetch_funding_rate_history`](/mcp/tools/ccxt#ccxt_fetch_funding_rate_history) | Read | `ccxt:read`, Plus or Pro |
+| [`ccxt_fetch_order_book`](/mcp/tools/ccxt#ccxt_fetch_order_book) | Read | `ccxt:read`, Plus or Pro |
+| [`ccxt_fetch_balance`](/mcp/tools/ccxt#ccxt_fetch_balance) | Read | `ccxt:read`, Plus or Pro |
+| [`ccxt_fetch_positions`](/mcp/tools/ccxt#ccxt_fetch_positions) | Read | `ccxt:read`, Plus or Pro |
 | [`ccxt_fetch_my_trades`](/mcp/tools/ccxt#ccxt_fetch_my_trades) | Read | `ccxt:read`, Plus or Pro |
 | [`ccxt_fetch_closed_orders`](/mcp/tools/ccxt#ccxt_fetch_closed_orders) | Read | `ccxt:read`, Plus or Pro |
 | [`ccxt_fetch_canceled_orders`](/mcp/tools/ccxt#ccxt_fetch_canceled_orders) | Read | `ccxt:read`, Plus or Pro |
@@ -138,8 +138,8 @@ These tools query a connected exchange at call time and return [CCXT unified str
 | [`ccxt_fetch_transfers`](/mcp/tools/ccxt#ccxt_fetch_transfers) | Read | `ccxt:read`, Plus or Pro |
 | [`ccxt_fetch_positions_history`](/mcp/tools/ccxt#ccxt_fetch_positions_history) | Read | `ccxt:read`, Plus or Pro |
 | [`ccxt_fetch_my_liquidations`](/mcp/tools/ccxt#ccxt_fetch_my_liquidations) | Read | `ccxt:read`, Plus or Pro |
-| [`ccxt_list_methods`](/mcp/tools/ccxt#ccxt_list_methods) | Read | Any valid credential |
-| [`ccxt_call`](/mcp/tools/ccxt#ccxt_call) | Read | The scope and plan of the called method |
+| [`ccxt_list_methods`](/mcp/tools/ccxt#ccxt_list_methods) | Read | `ccxt:read`, Plus or Pro |
+| [`ccxt_call`](/mcp/tools/ccxt#ccxt_call) | Read | `ccxt:read`, Plus or Pro |
 
 ### [Events (MCP only)](/mcp/tools/events)
 

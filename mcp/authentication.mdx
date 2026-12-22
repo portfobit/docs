@@ -47,8 +47,8 @@ Scopes are shared with the REST API, except `ccxt:read` and `event:read`, which 
 | `trade:read` | On | Fills and execution history. |
 | `ledger:read` | On | Ledger entries, including fees, rebates, funding, and internal movements. |
 | `funding:read` | On | Read-only deposit and withdrawal history. It does not authorize withdrawals. |
-| `marketdata:read` | On | Market definitions, quotes, candles, order books, and funding rates from your connected exchanges. |
-| `ccxt:read` | On | Direct reads of your connected exchange accounts through the `ccxt_` tools. |
+| `marketdata:read` | On | Market definitions, quotes, and candles from your connected exchanges. |
+| `ccxt:read` | On | Direct exchange reads through the [`ccxt_`](/mcp/tools/ccxt) tools, including account data, order books, and funding rates. Requires Plus or Pro. |
 | `event:read` | On | New-event signals and account trade, ADL, liquidation, order, position, and connection events through the [event tools](/mcp/tools/events). Requires Plus or Pro. |
 | `audit:read` | Off | Security audit events and protected action audit history. |
 | `activity:write` | Off | Bounded activity-history imports. The matching activity read scope is also required. |
