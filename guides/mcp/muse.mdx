@@ -1,21 +1,29 @@
 ---
 title: Muse
-description: Let Muse set up Portfobit, guide browser OAuth, and connect your first exchange account.
+description: Connect Muse to Portfobit, add the Portfobit skills, and finish account and event setup.
 ---
 
-Use this guide to connect Muse to Portfobit through a Remote MCP Custom Connector and continue through to your first exchange account.
+import ForAgents from '/snippets/agent-setup/for-agents.mdx';
+import SignIn from '/snippets/agent-setup/sign-in.mdx';
+import Verify from '/snippets/agent-setup/verify.mdx';
+import FirstAccount from '/snippets/agent-setup/first-account.mdx';
+import Finish from '/snippets/agent-setup/finish.mdx';
 
-## Recommended: Set up Portfobit with a prompt
+Muse is a personal agent. It connects to Portfobit through a custom remote MCP connector. In our December 2026 tests it could not install the Portfobit plugin as a package (the versioned format that brings skills and the connection together), so the plugin's skills are installed separately from the plugin repository. By the end of this guide, Muse is connected and authorized, your first exchange account is connected, and you have decided whether Muse should wake up on account events.
 
-Paste this into Muse:
+## For agents
 
-```text
-Connect Muse to Portfobit using https://docs.portfobit.com/guides/mcp/muse. Configure a Remote MCP connector with browser OAuth. Guide me through signing in to https://portfobit.com and browser OAuth with the permissions I choose, then help me connect my first exchange account using https://docs.portfobit.com/guides/connect-your-first-account. Explain the credential-entry options before asking for exchange keys.
-```
+You are a Muse personal agent. Follow every section of this page in order. In our December 2026 tests Muse could not install plugins, so this guide connects through a custom remote MCP connector and installs the Portfobit skills separately. If your Muse can now install the [Portfobit plugin](https://github.com/portfobit/portfobit-plugin), install the plugin instead of following [Connect Muse](#connect-muse), then continue with [Sign in and authorize](#sign-in-and-authorize).
 
-## 1. Set up the MCP connection
+<ForAgents />
 
-Ask Muse to create a Custom Connector using Remote MCP with these settings:
+## Connect Muse
+
+Muse supports custom remote MCP connectors. In our December 2026 tests it did not support plugins, so set up the connection in two parts: add the MCP connector, then install the Portfobit skills separately.
+
+### 1. Add the remote MCP connector
+
+Create a custom connector, either from Muse's connector settings or by asking Muse in chat, with these settings:
 
 | Setting | Value |
 | --- | --- |
@@ -23,19 +31,51 @@ Ask Muse to create a Custom Connector using Remote MCP with these settings:
 | URL | `https://mcp.portfobit.com/v1/mcp` |
 | Authorization | Browser OAuth |
 
-Use the controls available in the user's Muse version. If it cannot configure Remote MCP with OAuth, explain that limitation rather than substituting a Portfobit Developer API Key or claiming setup succeeded.
+Keep an existing working `portfobit` connector instead of adding a second one. If your Muse version cannot add a remote MCP connector with OAuth, tell the user and stop; there is no other way to connect.
 
-## 2. Sign in and authorize
+### 2. Add the Portfobit skills
 
-1. Open [Portfobit](https://portfobit.com) and sign in, or create your account.
-2. Start the Portfobit connection from Muse and follow browser OAuth.
-3. Let the user choose the scopes on Portfobit's authorization page and approve access.
-4. Return to Muse and call `get_current_user_context` or `list_account_connectors` to check the connection.
+Not being able to install the plugin as a package does not stop Muse from using its skills: Muse can install skills, so install them from the plugin repository. They tell Muse how to handle portfolio, activity history, live exchange, event, diagnostics, protected action, and support tasks. The connector works without them, but install them unless Muse cannot add custom skills.
 
-The OAuth path does not require creating a key in Portfobit's **API Keys** page. If the user wants Muse to create an exchange account connection through MCP, it needs `account:write`; the website's Add Account flow is also available. Do not silently change the user's chosen access.
+1. Download the latest code from the [Portfobit plugin repository](https://github.com/portfobit/portfobit-plugin).
+2. Copy every folder in its `skills/` directory into Muse's custom skills directory. Keep each folder's name and contents unchanged.
+3. Install only the `skills/` folders. Do not copy the plugin's MCP configuration; the connector from step 1 is the connection.
 
-## 3. Connect the first exchange account
+<Note>
+Skills copied this way have no versioning and do not update automatically. To get newer skills, download the latest code and replace them as described in [Update and uninstall](#update-and-uninstall).
+</Note>
 
-Follow [Connect Your First Account](/guides/connect-your-first-account). Discover the chosen exchange connector, explain its API-key creation steps, let the user choose AI-assisted or website credential entry, and complete the connection.
+If your Muse version cannot add custom skills, skip this step.
 
-Check the first sync and show the available account data. Report success only after Portfobit confirms the account and its sync result.
+## Sign in and authorize
+
+<SignIn />
+
+## Verify the connection
+
+<Verify />
+
+## Connect your first exchange account
+
+<FirstAccount />
+
+## Receive account events
+
+With an active Plus or Pro plan and the `event:read` permission, Muse can wake up when an order fills or a position is auto-deleveraged or liquidated. Ask the user whether they want this.
+
+Muse hooks can run a script first and start the agent only when the script finds something, so no model is used while nothing happens. Set up the polling task as described in [Poll for events and wake your agent](/guides/poll-events-and-wake-agent), confirming against your current Muse settings.
+
+## Finish
+
+<Finish />
+
+## Update and uninstall
+
+- **Update the skills:** copied skills do not update themselves. To update, download the latest code from the [Portfobit plugin repository](https://github.com/portfobit/portfobit-plugin) again, delete the Portfobit skill folders you copied before, and copy in the new `skills/` folders.
+- **Disconnect:** remove the `portfobit` connector and the copied skill folders in Muse.
+- Removing the connector does not revoke the authorization. Revoke it in Portfobit under **Dashboard → Agents**.
+
+## Notes
+
+- Do not add a static `Authorization` header to the connector; it uses browser OAuth.
+- Never paste exchange credentials, OAuth tokens, or trading OTPs into the chat.

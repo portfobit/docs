@@ -26,14 +26,13 @@
             "group": "Plugin or MCP Server Setup",
             "pages": [
               "guides/mcp-server-setup",
-              "guides/mcp/grok-bot",
               "guides/mcp/muse",
-              "guides/mcp/hermes",
+              "guides/mcp/chatgpt",
+              "guides/mcp/gemini",
+              "guides/mcp/grok",
               "guides/mcp/openclaw",
-              "guides/mcp/codex",
-              "guides/mcp/claude-desktop",
-              "guides/mcp/claude-code",
-              "guides/mcp/cursor",
+              "guides/mcp/hermes",
+              "guides/mcp/claude",
               "guides/mcp/generic-client"
             ]
           },
@@ -139,6 +138,26 @@
     {
       "source": "/api-reference/market-data",
       "destination": "/mcp/tools/market-data"
+    },
+    {
+      "source": "/guides/mcp/codex",
+      "destination": "/guides/mcp/chatgpt"
+    },
+    {
+      "source": "/guides/mcp/grok-bot",
+      "destination": "/guides/mcp/grok"
+    },
+    {
+      "source": "/guides/mcp/cursor",
+      "destination": "/guides/mcp/grok"
+    },
+    {
+      "source": "/guides/mcp/claude-code",
+      "destination": "/guides/mcp/claude"
+    },
+    {
+      "source": "/guides/mcp/claude-desktop",
+      "destination": "/guides/mcp/claude"
     }
   ]
 }

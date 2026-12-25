@@ -1,61 +1,99 @@
 ---
 title: Hermes
-description: Connect Portfobit to Hermes with browser-based OAuth.
+description: Install the Portfobit plugin in Hermes, authorize with browser OAuth, and finish account and event setup.
 ---
 
-Hermes connects to Portfobit's HTTP MCP server with browser-based OAuth.
+import ForAgents from '/snippets/agent-setup/for-agents.mdx';
+import SignIn from '/snippets/agent-setup/sign-in.mdx';
+import Verify from '/snippets/agent-setup/verify.mdx';
+import FirstAccount from '/snippets/agent-setup/first-account.mdx';
+import Finish from '/snippets/agent-setup/finish.mdx';
 
-## Recommended: Install the Portfobit plugin
+Hermes is an open-source personal agent. It installs the Portfobit plugin, which brings the shared skills and one remote MCP connection. By the end of this guide, Hermes is connected and authorized, your first exchange account is connected, and you have decided whether Hermes should wake up on account events.
 
-Paste this into Hermes:
+## For agents
 
-```text
-Install and enable the Portfobit plugin in Hermes from https://github.com/portfobit/portfobit-plugin, following https://docs.portfobit.com/guides/mcp/hermes. Use its shared skills and Remote MCP connection, guide me through browser authorization and permissions, then verify the connection with a read-only account query. Preserve existing MCP settings and never request credentials in chat. Then help me connect my first exchange account using https://docs.portfobit.com/guides/connect-your-first-account.
+You are a Hermes personal agent. Connect with the plugin first. Use a custom remote MCP connection only when the plugin cannot be installed in your environment, and tell the user why. Use browser OAuth. Use [Remote or headless: Bearer](#remote-or-headless-bearer) only when Hermes runs on a server where the browser authorization cannot return to it.
+
+<ForAgents />
+
+## Install the plugin
+
+Portable plugins install disabled. Install it, enable it, and start a new session so its skills and connection load:
+
+```bash
+hermes plugins install portfobit/portfobit-plugin --no-enable
+hermes plugins list
+hermes plugins enable portfobit
 ```
 
-Install and enable the Portfobit plugin, then sign in to Portfobit in your browser. On the OAuth authorization page, choose the access you need and approve the connection.
+Complete Hermes's confirmation if it asks. To sign in, use Hermes's MCP connection controls to authenticate `portfobit` in the browser.
 
-Ask **“Use portfobit to list the account connectors I can connect.”** to check the connection. Installing the plugin does not grant account access by itself. See the [plugin installation guide](https://github.com/portfobit/portfobit-plugin/blob/main/docs/install/hermes.md) for enablement, conflicts and uninstall steps.
+If Portfobit was already configured manually, inspect the conflict and keep a single connection.
 
-If you already configured Portfobit manually, keep a single connection to avoid duplicate tools.
+### Manual Remote MCP setup
 
-The manual methods below remain available. For remote or headless deployments, use the dedicated Bearer instructions rather than expecting a local browser callback to reach a remote gateway.
-
-## Local interactive install: OAuth
-
-1. Add Portfobit with OAuth authentication:
+Use this only if you cannot install the plugin:
 
 ```bash
 hermes mcp add --url https://mcp.portfobit.com/v1/mcp --auth oauth portfobit
-```
-
-2. Start the OAuth login:
-
-```bash
 hermes mcp login portfobit
 ```
 
-3. Sign in to Portfobit in the browser and choose the scopes you want to grant.
-4. Ask: **“Use portfobit to list the account connectors I can connect.”**
+If an existing `mcp_servers.portfobit` entry has a static `Authorization` header, remove it before logging in.
 
-If an existing `mcp_servers.portfobit` entry has a static bearer header, remove it before logging in with OAuth.
+### Remote or headless: Bearer
 
-## Remote or headless gateway: Bearer
+We recommend browser OAuth for every installation. Use this method only when Hermes runs on a VPS, in a container, or without an interactive browser, so the OAuth callback cannot reach it. It is a manual MCP configuration: the plugin's own connection always uses OAuth, so do not enable both, and keep a single `portfobit` connection.
 
-When Hermes runs on a VPS, in a container, or without an interactive browser, keep a dedicated least-privilege Developer API Key in the process environment or `~/.hermes/.env`:
+1. Create a dedicated, least-privilege Developer API Key in **Dashboard → API Keys**, so it can be revoked on its own.
+2. Store the raw key in the process environment or `~/.hermes/.env`:
 
-```bash
-PORTFOBIT_API_KEY=<PORTFOBIT_API_KEY>
-```
+   ```bash
+   PORTFOBIT_API_KEY=<PORTFOBIT_API_KEY>
+   ```
 
-Then reference it from `~/.hermes/config.yaml`:
+3. Reference it from `~/.hermes/config.yaml`:
 
-```yaml
-mcp_servers:
-  portfobit:
-    url: "https://mcp.portfobit.com/v1/mcp"
-    headers:
-      Authorization: "Bearer ${PORTFOBIT_API_KEY}"
-```
+   ```yaml
+   mcp_servers:
+     portfobit:
+       url: "https://mcp.portfobit.com/v1/mcp"
+       headers:
+         Authorization: "Bearer ${PORTFOBIT_API_KEY}"
+   ```
 
-Here `${PORTFOBIT_API_KEY}` is a Hermes environment-variable reference, unlike the `<PORTFOBIT_API_KEY>` replacement placeholder in the generic JSON example. Store only the raw key in `PORTFOBIT_API_KEY`; the YAML adds the `Bearer` prefix. Keep both files out of source control and revoke the key from **Dashboard → API Keys** when the gateway is retired.
+`${PORTFOBIT_API_KEY}` is a Hermes environment-variable reference; the YAML adds the `Bearer` prefix. Keep both files out of source control, and revoke the key in **Dashboard → API Keys** when the gateway is retired.
+
+## Sign in and authorize
+
+<SignIn />
+
+## Verify the connection
+
+<Verify />
+
+## Connect your first exchange account
+
+<FirstAccount />
+
+## Receive account events
+
+With an active Plus or Pro plan and the `event:read` permission, Hermes can wake up when an order fills or a position is auto-deleveraged or liquidated. Ask the user whether they want this.
+
+Hermes cron jobs can run a script before the agent and skip the turn when it reports nothing new, so no model is used while nothing happens. Set up the polling task as described in [Poll for events and wake your agent](/guides/poll-events-and-wake-agent), and make sure the scheduler keeps running after a restart.
+
+## Finish
+
+<Finish />
+
+## Update and uninstall
+
+- **Update:** `hermes plugins update portfobit`.
+- **Uninstall:** `hermes plugins remove portfobit`. Remove a manual server from `mcp_servers` in `~/.hermes/config.yaml`.
+- Uninstalling does not revoke the authorization. Revoke it in Portfobit under **Dashboard → Agents**.
+
+## Notes
+
+- Do not add a static `Authorization` header to an OAuth connection.
+- Never paste exchange credentials, OAuth tokens, or trading OTPs into the chat.

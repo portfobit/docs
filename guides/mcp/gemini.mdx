@@ -1,0 +1,110 @@
+---
+title: Gemini
+description: Set up Portfobit in Gemini agent or Antigravity App, CLI, and IDE.
+---
+
+import ForAgents from '/snippets/agent-setup/for-agents.mdx';
+import SignIn from '/snippets/agent-setup/sign-in.mdx';
+import Verify from '/snippets/agent-setup/verify.mdx';
+import FirstAccount from '/snippets/agent-setup/first-account.mdx';
+import Finish from '/snippets/agent-setup/finish.mdx';
+
+This guide covers the Google products that can use Portfobit: the Gemini agent in the Gemini app, and Antigravity App, CLI, and IDE. By the end, Portfobit is installed and authorized, your first exchange account is connected, and you have decided whether to receive account events.
+
+## For agents
+
+Identify which product you are running in from [Choose your product](#choose-your-product), and follow only that product's section. If you cannot tell, ask the user. In Antigravity, connect with the plugin first, and use a custom remote MCP connection only when the plugin cannot be installed. As of December 2026, the Gemini app did not offer plugins, so Gemini agent uses a custom connector plus the Portfobit skills; follow the [Gemini agent](#gemini-agent) section.
+
+<ForAgents />
+
+## Choose your product
+
+| Product | Type | How it connects | Section |
+| --- | --- | --- | --- |
+| Gemini agent | Personal agent | Custom connector, plus the plugin's skills uploaded by the user | [Gemini agent](#gemini-agent) |
+| Antigravity App | Coding agent | Plugin | [Antigravity App, CLI, and IDE](#antigravity-app-cli-and-ide) |
+| Antigravity CLI | Coding agent | Plugin | [Antigravity App, CLI, and IDE](#antigravity-app-cli-and-ide) |
+| Antigravity IDE | Coding agent | Plugin | [Antigravity App, CLI, and IDE](#antigravity-app-cli-and-ide) |
+
+## Gemini agent
+
+As of December 2026, the Gemini app did not offer plugins. If your Gemini app can now install the [Portfobit plugin](https://github.com/portfobit/portfobit-plugin), install it instead and continue with [Sign in and authorize](#sign-in-and-authorize). Otherwise set up the connection in two parts: add a custom connector, then upload the Portfobit skills. The user does both in the Gemini web app; guide them one step at a time.
+
+### 1. Add the custom connector
+
+1. On [gemini.google.com](https://gemini.google.com), open **Settings**, then **Connected Apps**.
+2. Under **Custom apps**, select **Add a custom app**, enter `https://mcp.portfobit.com/v1/mcp`, and select **Next**.
+3. Complete Portfobit authorization in the browser, as described in [Sign in and authorize](#sign-in-and-authorize).
+
+Once added, the connector is also available in the Gemini mobile app. As of December 2026, custom apps could only be added on the web, by users in the US aged 18 or over with a personal Google Account, in English, with Gemini activity history turned on. If the user's account cannot add a custom app, tell the user that Portfobit cannot be connected to Gemini agent from this account yet.
+
+### 2. Upload the Portfobit skills
+
+Gemini accepts skills one at a time, uploaded on the web or in the Mac app.
+
+1. Download the latest code from the [Portfobit plugin repository](https://github.com/portfobit/portfobit-plugin).
+2. In Gemini, open **Customize**, then **Skills**. Select **Create** and upload one folder from the repository's `skills/` directory. Keep the folder name unchanged; it must match the skill name.
+3. Repeat for each folder in `skills/`.
+
+<Note>
+Skills uploaded this way have no versioning and do not update automatically. To get newer skills, download the latest code and upload them again as described in [Update and uninstall](#update-and-uninstall).
+</Note>
+
+## Antigravity App, CLI, and IDE
+
+Antigravity App, CLI, and IDE share installed plugins. Install once and the plugin is available in all three. If you used Gemini CLI, use Antigravity instead.
+
+### Install the plugin
+
+With the CLI:
+
+```bash
+agy plugin install https://github.com/portfobit/portfobit-plugin
+```
+
+The plugin is installed to `~/.gemini/config/plugins/portfobit/`, which the App and the IDE also load. In the App, plugins are managed in the **Plugins** tab. Start a new session so the plugin's skills and connection load. Antigravity starts Portfobit authorization the first time the connection is used.
+
+### Manual Remote MCP setup
+
+Use this only if you cannot install the plugin. With the CLI:
+
+```bash
+agy mcp add --type http portfobit https://mcp.portfobit.com/v1/mcp
+```
+
+In the App, open **Plugins → Installed → MCP Servers**, select **+ Custom**, and enter the same URL. In the IDE, add the server to `~/.gemini/config/mcp_config.json` with `serverUrl` set to the URL. Do not add an `Authorization` header; Antigravity uses browser OAuth.
+
+## Sign in and authorize
+
+<SignIn />
+
+## Verify the connection
+
+<Verify />
+
+## Connect your first exchange account
+
+<FirstAccount />
+
+## Receive account events
+
+With an active Plus or Pro plan and the `event:read` permission, your agent can react when an order fills or a position is auto-deleveraged or liquidated. Ask the user whether they want this, and follow [Poll for events and wake your agent](/guides/poll-events-and-wake-agent).
+
+- **Gemini agent:** as of December 2026, Google said tasks that run unattended could not use custom connected apps, so a scheduled run may not reach Portfobit. Tell the user. If a scheduled task in your Gemini agent can call Portfobit, agree on an interval with the user; each run uses the model.
+- **Antigravity:** events are optional for coding work. Set them up only if the user wants alerts and the host can run scheduled tasks.
+
+## Finish
+
+<Finish />
+
+## Update and uninstall
+
+- **Gemini agent skills:** uploaded skills do not update themselves. To update, download the latest code from the [Portfobit plugin repository](https://github.com/portfobit/portfobit-plugin) again, delete the Portfobit skills in **Customize → Skills**, and upload the new `skills/` folders.
+- **Gemini agent connector:** remove Portfobit under **Settings → Connected Apps**.
+- **Antigravity:** remove the plugin with `agy plugin uninstall portfobit`, or in the App under **Plugins → Installed**. Remove a manual server with `agy mcp remove portfobit`.
+- Uninstalling does not revoke the authorization. Revoke it in Portfobit under **Dashboard → Agents**.
+
+## Notes
+
+- Do not add a static `Authorization` header to an OAuth connection.
+- Never paste exchange credentials, OAuth tokens, or trading OTPs into the chat.

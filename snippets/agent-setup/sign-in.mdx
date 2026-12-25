@@ -1,0 +1,11 @@
+Every connection in this guide uses browser OAuth. The Portfobit connection contains only the server URL and no credentials, so adding it never grants access by itself.
+
+1. In the browser that will open the authorization page, go to [Portfobit](https://portfobit.com) and sign in, or create an account.
+2. Start the Portfobit connection from your host. The host opens Portfobit's authorization page.
+3. Choose the permissions to grant, then approve:
+   - `ccxt:read` and `event:read` are selected by default. They enable live exchange reads and account events, which need an active Plus or Pro plan. Clear them if you do not want them.
+   - Select `account:write` if you want the agent to create your exchange account connection. Otherwise, add the account on the website.
+   - `audit:read`, `activity:write`, `trade:write`, and `transfer:write` are off by default. Trading and transfers still require explicit confirmation and a trading OTP for every protected action.
+4. Return to your host.
+
+Review or revoke the grant at any time in Portfobit under **Dashboard → Agents**.

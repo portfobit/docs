@@ -1,48 +1,44 @@
 ---
 title: OpenClaw
-description: Connect Portfobit to OpenClaw with browser-based OAuth.
+description: Install the Portfobit plugin in OpenClaw, authorize with browser OAuth, and finish account and event setup.
 ---
 
-OpenClaw connects to Portfobit's Streamable HTTP MCP server with browser-based OAuth.
+import ForAgents from '/snippets/agent-setup/for-agents.mdx';
+import SignIn from '/snippets/agent-setup/sign-in.mdx';
+import Verify from '/snippets/agent-setup/verify.mdx';
+import FirstAccount from '/snippets/agent-setup/first-account.mdx';
+import Finish from '/snippets/agent-setup/finish.mdx';
 
-## Recommended: Install the Portfobit plugin
+OpenClaw is an open-source personal agent. It installs the Portfobit plugin as a compatible bundle, which brings the shared skills and one remote MCP connection. By the end of this guide, OpenClaw is connected and authorized, your first exchange account is connected, and you have decided whether OpenClaw should wake up on account events.
 
-Paste this into OpenClaw:
+## For agents
 
-```text
-Install the Portfobit plugin in OpenClaw from https://github.com/portfobit/portfobit-plugin, following https://docs.portfobit.com/guides/mcp/openclaw. Use its compatible skills and Remote MCP connection, guide me through browser authorization and permissions, then verify the connection with a read-only account query. Preserve existing MCP settings and never request credentials in chat. Then help me connect my first exchange account using https://docs.portfobit.com/guides/connect-your-first-account.
-```
+You are an OpenClaw personal agent. Connect with the plugin first. Use a custom remote MCP connection only when the plugin cannot be installed in your environment, and tell the user why. Use browser OAuth. Use [Remote or headless: Bearer](#remote-or-headless-bearer) only when OpenClaw runs on a server where the browser authorization cannot return to it.
 
-Use an OpenClaw release with compatible plugin bundles and Streamable HTTP MCP support. The plugin contains seven shared Skills and one Remote MCP connection. Complete the host's installation or enablement confirmation, then sign in to Portfobit in your browser. On the OAuth authorization page, choose the access you need and approve the connection.
+<ForAgents />
 
-Ask **“Use portfobit to list the account connectors I can connect.”** to check the connection. Installing the plugin does not grant account access by itself. See the [plugin installation guide](https://github.com/portfobit/portfobit-plugin/blob/main/docs/install/openclaw.md) for enablement, conflicts and uninstall steps.
+## Install the plugin
 
-OpenClaw can map compatible Agent Plugins, Cursor or Claude bundles. Inspect the installed bundle and check that the Skills and one `portfobit` MCP connection are enabled. Avoid duplicate plugin and manually configured connections.
+Use an OpenClaw release that supports compatible plugin bundles and Streamable HTTP MCP. Install `https://github.com/portfobit/portfobit-plugin` with OpenClaw's bundle installer, and complete its installation or enablement confirmation.
 
-The manual methods below remain available. For remote or headless deployments, use the dedicated Bearer instructions rather than expecting a local browser callback to reach a remote gateway.
+OpenClaw can map Agent Plugins, Grok Build (Cursor format), and Claude bundles. Inspect the installed bundle and check that the skills and one `portfobit` MCP connection are enabled; not every native OpenClaw feature maps from a bundle. If a same-name server was configured manually, inspect the conflict before removing or replacing it.
 
-## Local interactive install: OAuth
+### Manual Remote MCP setup
 
-1. Add Portfobit with OAuth authentication:
+Use this only if you cannot install the plugin:
 
 ```bash
 openclaw mcp set portfobit '{"url":"https://mcp.portfobit.com/v1/mcp","transport":"streamable-http","auth":"oauth"}'
-```
-
-2. Start the OAuth login:
-
-```bash
 openclaw mcp login portfobit
 ```
 
-3. Sign in to Portfobit in the browser and choose the scopes you want to grant.
-4. Ask: **“Use portfobit to list the account connectors I can connect.”**
+If an existing configuration has a static `Authorization` header, remove it before logging in.
 
-If an existing configuration has a static bearer header, remove it before logging in with OAuth.
+### Remote or headless: Bearer
 
-## Remote or headless server: Bearer
+We recommend browser OAuth for every installation. Use this method only when OpenClaw runs on a VPS, in a container, or without an interactive browser, so the OAuth callback cannot reach it. It is a manual MCP configuration: the plugin's own connection always uses OAuth, so do not enable both, and keep a single `portfobit` connection.
 
-When OpenClaw runs on a VPS, in a container, or without an interactive browser, configure a dedicated least-privilege Developer API Key instead:
+Create a dedicated, least-privilege Developer API Key in **Dashboard → API Keys**, then configure:
 
 ```json
 {
@@ -60,4 +56,35 @@ When OpenClaw runs on a VPS, in a container, or without an interactive browser, 
 }
 ```
 
-Replace `<PORTFOBIT_API_KEY>` at deployment time. Keep the completed configuration out of source control and logs, and revoke the key from **Dashboard → API Keys** when the server is retired.
+Replace `<PORTFOBIT_API_KEY>` at deployment time. Keep the completed configuration out of source control and logs, and revoke the key in **Dashboard → API Keys** when the server is retired.
+
+## Sign in and authorize
+
+<SignIn />
+
+## Verify the connection
+
+<Verify />
+
+## Connect your first exchange account
+
+<FirstAccount />
+
+## Receive account events
+
+With an active Plus or Pro plan and the `event:read` permission, OpenClaw can wake up when an order fills or a position is auto-deleveraged or liquidated. Ask the user whether they want this, then work out from OpenClaw's scheduling options which approach fits, as described in [Poll for events and wake your agent](/guides/poll-events-and-wake-agent#choose-how-to-poll).
+
+## Finish
+
+<Finish />
+
+## Update and uninstall
+
+- **Plugin:** update, disable, or remove Portfobit with OpenClaw's plugin management controls.
+- **Manual server:** remove the `portfobit` entry from OpenClaw's MCP configuration.
+- Uninstalling does not revoke the authorization. Revoke it in Portfobit under **Dashboard → Agents**.
+
+## Notes
+
+- Do not add a static `Authorization` header to an OAuth connection.
+- Never paste exchange credentials, OAuth tokens, or trading OTPs into the chat.

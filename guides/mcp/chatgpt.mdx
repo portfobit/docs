@@ -1,0 +1,155 @@
+---
+title: ChatGPT
+description: Set up Portfobit in ChatGPT Dots, ChatGPT Desktop, or Codex CLI.
+---
+
+import ForAgents from '/snippets/agent-setup/for-agents.mdx';
+import SignIn from '/snippets/agent-setup/sign-in.mdx';
+import Verify from '/snippets/agent-setup/verify.mdx';
+import FirstAccount from '/snippets/agent-setup/first-account.mdx';
+import Finish from '/snippets/agent-setup/finish.mdx';
+
+This guide covers every ChatGPT product that can use Portfobit: the Dots personal agent, ChatGPT Desktop, and Codex CLI. By the end, Portfobit is installed and authorized, your first exchange account is connected, and you have decided whether to receive account events.
+
+## For agents
+
+Identify which ChatGPT product you are running in from [Choose your product](#choose-your-product), and follow only that product's section. If you cannot tell, ask the user. In ChatGPT Desktop and Codex CLI, connect with the plugin first, and use a custom remote MCP connection only when the plugin cannot be installed. In our December 2026 tests Dots could not install plugins or add a custom MCP connection; follow the [Dots](#dots) section.
+
+<ForAgents />
+
+## Choose your product
+
+| Product | Type | How it connects | Section |
+| --- | --- | --- | --- |
+| Dots | Personal agent | MCP Inspector CLI | [Dots](#dots) |
+| ChatGPT Desktop, Work or Codex mode | Coding agent | Plugin | [ChatGPT Desktop and Codex CLI](#chatgpt-desktop-and-codex-cli) |
+| Codex CLI | Coding agent | Plugin | [ChatGPT Desktop and Codex CLI](#chatgpt-desktop-and-codex-cli) |
+
+## Dots
+
+In our December 2026 tests, Dots could not install plugins or add a custom MCP connection. If your Dots can now install the Portfobit plugin or use a custom Portfobit MCP connection, use that and continue with [Sign in and authorize](#sign-in-and-authorize). Otherwise, install the [MCP Inspector CLI](https://github.com/modelcontextprotocol/inspector) on Dots's computer first, then connect through it.
+
+The MCP Inspector CLI is a command-line MCP client from the Model Context Protocol project. It runs on Dots's computer, calls Portfobit tools, and prints the results. It is not a native connection: every tool call is a command you run.
+
+**Requirements:** a recent Node.js 22, 24, or 26 release on Dots's computer, and a browser on that computer that the user can operate, for signing in.
+
+### Install the MCP Inspector CLI
+
+1. Check Node.js. If `node` is missing or older than the versions above, install a current Node.js LTS release first:
+
+   ```bash
+   node --version
+   ```
+
+2. Install the Inspector once, then confirm the CLI runs:
+
+   ```bash
+   npm install -g @modelcontextprotocol/inspector
+   mcp-inspector --cli --help
+   ```
+
+   If a global install is not allowed, replace `mcp-inspector` with `npx -y @modelcontextprotocol/inspector` in the commands below.
+
+### Sign in and call Portfobit
+
+1. Open the browser on Dots's computer and let the user sign in, or create an account, at [Portfobit](https://portfobit.com).
+2. On the same computer, list the tools:
+
+   ```bash
+   mcp-inspector --cli https://mcp.portfobit.com/v1/mcp --method tools/list
+   ```
+
+   On the first call Portfobit asks for authorization, and the Inspector opens the authorization page in that browser. The user chooses the permissions and approves. The callback returns to the same computer, and the command continues.
+3. Call a tool. Pass arguments as `--tool-arg key=value`:
+
+   ```bash
+   mcp-inspector --cli https://mcp.portfobit.com/v1/mcp --method tools/call --tool-name list_account_connectors
+   ```
+
+The Inspector saves the authorization on Dots's computer and reuses it for later commands. Do not read, print, or copy the saved token. In scheduled or unattended runs, add `--stored-auth-only` so a missing authorization fails instead of waiting for a browser. If the computer is reset or the authorization expires, run the first command again; add `--relogin` to replace a saved authorization.
+
+If Dots's computer has no browser the user can operate, the authorization cannot be completed. Tell the user that Portfobit cannot be connected from Dots.
+
+Run `mcp-inspector --cli --help` to check the options available in your version. To update the Inspector, run `npm install -g @modelcontextprotocol/inspector` again.
+
+### Add the Portfobit skills
+
+Not being able to install the plugin as a package does not stop Dots from using its skills. Install the skills from the plugin repository separately. They tell Dots how to handle portfolio, activity history, live exchange, event, diagnostics, protected action, and support tasks.
+
+1. Download the latest code from the [Portfobit plugin repository](https://github.com/portfobit/portfobit-plugin).
+2. Copy every folder in its `skills/` directory into Dots's custom skills. Keep each folder's name and contents unchanged.
+3. Install only the `skills/` folders. Do not copy the plugin's MCP configuration; Dots reaches Portfobit through the MCP Inspector CLI.
+
+<Note>
+Skills copied this way have no versioning and do not update automatically. To get newer skills, download the latest code and replace them as described in [Update and uninstall](#update-and-uninstall).
+</Note>
+
+If your Dots cannot add custom skills, read the matching `SKILL.md` from the repository when you need guidance for a task.
+
+## ChatGPT Desktop and Codex CLI
+
+ChatGPT Desktop's Work and Codex modes and Codex CLI share plugins. Install once from the Codex plugin marketplace and the plugin is available in all of them.
+
+### Install the plugin
+
+In Codex CLI, or in ChatGPT Desktop when you can run commands, add the marketplace and install the plugin:
+
+```bash
+codex plugin marketplace add portfobit/portfobit-plugin
+codex plugin add portfobit@portfobit
+```
+
+When you cannot run commands, add `https://github.com/portfobit/portfobit-plugin` as a plugin marketplace from the app's plugin settings, then install **Portfobit**. Start a new session so the plugin's skills and connection load. The host asks for Portfobit authorization when the plugin is installed or first used.
+
+### Manual Remote MCP setup
+
+Use this only if you cannot install the plugin. In Codex CLI:
+
+```bash
+codex mcp add portfobit --url https://mcp.portfobit.com/v1/mcp
+codex mcp login portfobit
+```
+
+Do not add an `Authorization` header. If an existing `portfobit` configuration has one, remove it before logging in.
+
+## Sign in and authorize
+
+<SignIn />
+
+## Verify the connection
+
+<Verify />
+
+## Connect your first exchange account
+
+<FirstAccount />
+
+## Receive account events
+
+With an active Plus or Pro plan and the `event:read` permission, your agent can react when an order fills or a position is auto-deleveraged or liquidated. Ask the user whether they want this, and follow [Poll for events and wake your agent](/guides/poll-events-and-wake-agent).
+
+- **Dots:** scheduled tasks start the agent and use the model on every run, and Dots's built-in MCP events do not cover custom connections. Agree on an interval with the user, and call Portfobit through the Inspector CLI with `--stored-auth-only` in scheduled runs.
+- **ChatGPT Desktop and Codex CLI:** events are optional for coding work. Set them up only if the host can run scheduled tasks and the user wants alerts.
+
+## Finish
+
+<Finish />
+
+## Update and uninstall
+
+- **Plugin, Codex CLI:**
+
+  ```bash
+  codex plugin remove portfobit@portfobit
+  codex plugin marketplace remove portfobit
+  ```
+
+- **Plugin, ChatGPT Desktop:** remove Portfobit and its marketplace from the app's plugin settings.
+- **Dots skills:** copied skills do not update themselves. To update, download the latest code from the [Portfobit plugin repository](https://github.com/portfobit/portfobit-plugin) again, delete the Portfobit skill folders you copied before, and copy in the new `skills/` folders. To uninstall, delete the copied folders.
+- **Inspector CLI, Dots:** stop the scheduled task, then revoke the authorization as described below; the Inspector's saved authorization stops working.
+- Uninstalling does not revoke the authorization. Revoke it in Portfobit under **Dashboard → Agents**.
+
+## Notes
+
+- Do not add a static `Authorization` header to an OAuth connection.
+- Never paste exchange credentials, OAuth tokens, or trading OTPs into the chat.

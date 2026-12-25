@@ -3,77 +3,66 @@ title: Plugin or MCP Server Setup
 description: Install the Portfobit plugin or connect the MCP server to your AI agent.
 ---
 
-Agents connect through Portfobit's remote Model Context Protocol (MCP) server and browser OAuth. The Grok Bot and Muse guides take the agent through installation, website sign-in, OAuth and the first exchange account connection.
+Agents connect through Portfobit's remote Model Context Protocol (MCP) server and browser OAuth. Each brand guide takes the agent through installation, website sign-in, OAuth, the first exchange account connection, and account events.
 
 <Note>
 During OAuth authorization, review the available permissions and choose the access you want to grant. `ccxt:read`, in the **CCXT** group, is selected by default and lets the agent read your connected exchanges directly through the [CCXT tools](/mcp/tools/ccxt) on Plus or Pro; clear it if you do not want that. `event:read`, in the **Exchange activity reads** group, is also selected by default and lets the agent receive new-event signals and read account trade, ADL, and liquidation events on Plus or Pro; see [Poll for events and wake your agent](/guides/poll-events-and-wake-agent). The optional `audit:read`, `activity:write`, `trade:write`, and `transfer:write` scopes are off by default. `audit:read` lets an agent read your security audit events and protected action audit history. `activity:write` starts bounded history imports. `trade:write` and `transfer:write` authorize protected actions subject to additional safeguards. Direct OpenAPI integrations should use only the scopes their endpoints require.
 </Note>
 
-## Choose a setup method
+## Choose your agent
 
-Use the homepage tabs in this order: **GrokBot, Muse, Hermes, OpenClaw, ChatGPT, Claude, Cursor, Generic**. If the row runs out of space, open **More** to see every agent. The selected agent remains visible.
+The homepage tabs and the guides below follow the same order: **Muse, ChatGPT, Grok, OpenClaw, Hermes, Claude, Generic**. If the row runs out of space, open **More** to see every agent.
 
-## Recommended installation
+| Guide | Personal agent | Coding agent |
+| --- | --- | --- |
+| [Muse](/guides/mcp/muse) | Muse | — |
+| [ChatGPT](/guides/mcp/chatgpt) | Dots | ChatGPT Desktop (Work, Codex), Codex CLI |
+| [Gemini](/guides/mcp/gemini) | Gemini agent | Antigravity App, Antigravity CLI, Antigravity IDE |
+| [Grok](/guides/mcp/grok) | Grok Bot | Grok Build Desktop, Grok Build CLI (formerly Cursor) |
+| [OpenClaw](/guides/mcp/openclaw) | OpenClaw | — |
+| [Hermes](/guides/mcp/hermes) | Hermes | — |
+| [Claude](/guides/mcp/claude) | Claude Duet | Claude Desktop (Chat, Code), Claude Code CLI |
+| [Generic](/guides/mcp/generic-client) | MCP clients without OAuth support | |
 
-| Where you use it | How to connect |
-| --- | --- |
-| [Grok Bot](/guides/mcp/grok-bot) | Ask it to install the GitHub plugin; custom Remote HTTPS MCP is also available. |
-| [Muse](/guides/mcp/muse) | Paste the Muse prompt below to configure a Remote MCP Custom Connector and complete browser OAuth. |
-| [Hermes](/guides/mcp/hermes) | Ask it to install and enable the portable plugin, then connect MCP. |
-| [OpenClaw](/guides/mcp/openclaw) | Ask it to install a compatible plugin bundle, then connect MCP. |
-| ChatGPT Desktop (Chat or Codex mode) and Codex CLI | Paste the Codex prompt below. Install once to use it in all of them. |
-| Claude Code and Claude Desktop Code mode | Paste the Claude Code prompt below. |
-| Claude Desktop Chat/Cowork mode | Install manually from **Customize → Plugins**. See [Claude Desktop](/guides/mcp/claude-desktop). |
-| Cursor | Paste the Cursor prompt below or use **Customize → From GitHub Repository**. See [Cursor](/guides/mcp/cursor). |
-| [Generic](/guides/mcp/generic-client) | Use manual MCP and a scoped Developer API Key. |
+Each guide covers every product of that brand: how to install, authorize, verify the connection, connect your first exchange account, and set up account events.
 
-Grok Bot:
+## Set up with a prompt
 
-```text
-Set up Portfobit in Grok Bot using https://docs.portfobit.com/guides/mcp/grok-bot. Prefer the plugin from https://github.com/portfobit/portfobit-plugin; otherwise use Remote MCP. Guide me through signing in to https://portfobit.com and browser OAuth with the permissions I choose, then help me connect my first exchange account using https://docs.portfobit.com/guides/connect-your-first-account. Explain the credential-entry options before asking for exchange keys.
-```
-
-Muse:
+Every homepage tab except Generic gives one prompt. Paste it into your agent; only the link changes between tabs:
 
 ```text
-Connect Muse to Portfobit using https://docs.portfobit.com/guides/mcp/muse. Configure a Remote MCP connector with browser OAuth. Guide me through signing in to https://portfobit.com and browser OAuth with the permissions I choose, then help me connect my first exchange account using https://docs.portfobit.com/guides/connect-your-first-account. Explain the credential-entry options before asking for exchange keys.
+Use this link to guide me through installing Portfobit and completing the required setup: https://docs.portfobit.com/guides/mcp/chatgpt
 ```
 
-Hermes:
+Your agent reads the guide, works out which product it is running in, and follows that section. Use the link for your brand:
 
-```text
-Install and enable the Portfobit plugin in Hermes from https://github.com/portfobit/portfobit-plugin, following https://docs.portfobit.com/guides/mcp/hermes. Use its shared skills and Remote MCP connection, guide me through browser authorization and permissions, then verify the connection with a read-only account query. Preserve existing MCP settings and never request credentials in chat. Then help me connect my first exchange account using https://docs.portfobit.com/guides/connect-your-first-account.
-```
+- `https://docs.portfobit.com/guides/mcp/muse`
+- `https://docs.portfobit.com/guides/mcp/chatgpt`
+- `https://docs.portfobit.com/guides/mcp/gemini`
+- `https://docs.portfobit.com/guides/mcp/grok`
+- `https://docs.portfobit.com/guides/mcp/openclaw`
+- `https://docs.portfobit.com/guides/mcp/hermes`
+- `https://docs.portfobit.com/guides/mcp/claude`
 
-OpenClaw:
+## How agents connect
 
-```text
-Install the Portfobit plugin in OpenClaw from https://github.com/portfobit/portfobit-plugin, following https://docs.portfobit.com/guides/mcp/openclaw. Use its compatible skills and Remote MCP connection, guide me through browser authorization and permissions, then verify the connection with a read-only account query. Preserve existing MCP settings and never request credentials in chat. Then help me connect my first exchange account using https://docs.portfobit.com/guides/connect-your-first-account.
-```
+Hosts support different ways to add tools, so the guides use the first method that works:
 
-ChatGPT or Codex:
+1. **Plugin.** Installs the shared skills and one remote MCP connection from the [Portfobit plugin](https://github.com/portfobit/portfobit-plugin). The plugin's connection always uses browser OAuth.
+2. **Custom remote MCP connection.** For hosts without plugin support. When the host can install skills, also add the plugin's skills.
 
-```text
-Install the Portfobit plugin from https://github.com/portfobit/portfobit-plugin using the Codex plugin marketplace, then guide me through Portfobit browser OAuth. Then help me connect my first exchange account using https://docs.portfobit.com/guides/connect-your-first-account.
-```
+As of December 2026, four personal agents differed from this order. Their brand guides cover the details, and tell the agent to use a better method if its version now supports one:
 
-Claude Code or Claude Desktop Code mode:
-
-```text
-Install the Portfobit plugin from https://github.com/portfobit/portfobit-plugin using the Claude Code plugin marketplace, then guide me through Portfobit browser OAuth. Then help me connect my first exchange account using https://docs.portfobit.com/guides/connect-your-first-account.
-```
-
-Cursor:
-
-```text
-Install the Portfobit plugin from https://github.com/portfobit/portfobit-plugin using the Cursor plugin marketplace, then guide me through Portfobit browser OAuth. Then help me connect my first exchange account using https://docs.portfobit.com/guides/connect-your-first-account.
-```
-
-The homepage shows the same host-specific prompts. Manual Remote MCP remains below the plugin cards; Muse uses its own Custom Connector guidance. Claude Desktop Chat/Cowork keeps its manual installation steps.
+| Personal agent | Plugin | Custom MCP | How it connects |
+| --- | --- | --- | --- |
+| [Muse](/guides/mcp/muse) | Not supported in our tests | Supported | A custom remote MCP connector, plus the plugin's skills copied in by hand. Copied skills have no versioning or automatic updates. |
+| [Dots](/guides/mcp/chatgpt#dots) | Not supported in our tests | Not supported in our tests | A command-line MCP client on Dots's computer, described in the Dots section, plus the plugin's skills installed separately. Copied skills have no versioning or automatic updates. |
+| [Gemini agent](/guides/mcp/gemini#gemini-agent) | Not offered as of December 2026 | Supported, US accounts only as of December 2026 | A custom connector, plus the plugin's skills uploaded one at a time in the Gemini web app. Uploaded skills have no versioning or automatic updates. |
+| [Claude Duet](/guides/mcp/claude#claude-duet-and-claude-desktop-chat) | Supported; manual install only in our tests | Not needed | The user installs the plugin from **Customize → Plugins** in the Claude app; a prompt could not install it in our tests. The agent guides each step. |
 
 ## Manual Remote MCP setup with OAuth
 
-Choose your client tab on the Portfobit homepage. Add the MCP URL without an `Authorization` header, run the login command, and choose the scopes you want to grant.
+Use manual setup when you cannot install the plugin. Add the MCP URL without an `Authorization` header, run the login command, and choose the scopes you want to grant.
 
 For Codex CLI:
 
@@ -82,24 +71,23 @@ codex mcp add portfobit --url https://mcp.portfobit.com/v1/mcp
 codex mcp login portfobit
 ```
 
-The other OAuth-capable clients use the same browser authorization flow. OpenClaw and Hermes also have a Bearer fallback for remote or headless deployments where the loopback callback cannot reach the running Agent.
+The other OAuth-capable clients use the same browser authorization flow.
 
 | Client | Add or configure | Sign in |
 | --- | --- | --- |
 | Hermes | `hermes mcp add --url https://mcp.portfobit.com/v1/mcp --auth oauth portfobit` | `hermes mcp login portfobit` |
 | OpenClaw | `openclaw mcp set portfobit '{"url":"https://mcp.portfobit.com/v1/mcp","transport":"streamable-http","auth":"oauth"}'` | `openclaw mcp login portfobit` |
 | Claude Code | `claude mcp add --scope user --transport http portfobit https://mcp.portfobit.com/v1/mcp` | `claude mcp login portfobit` |
-| Cursor | Add the URL in `mcp.json` | `agent mcp login portfobit` |
+| Grok Build CLI | `grok mcp add --transport http portfobit https://mcp.portfobit.com/v1/mcp` | Authorize on first use, or `/mcps` then `i` |
+| Antigravity CLI | `agy mcp add --type http portfobit https://mcp.portfobit.com/v1/mcp` | Authorize on first use, or `/mcp` |
 
 Do not add a static `Authorization` header to an OAuth connection; clients commonly prioritize that header instead of starting OAuth.
 
-<Warning>
-For OpenClaw or Hermes on a VPS, container, or unattended gateway, use the dedicated guide's **Headless / Bearer** configuration. Give that deployment its own least-privilege Developer API Key so it can be revoked independently. Do not expose the key in shell history, source control, logs, or chat.
-</Warning>
+OpenClaw or Hermes on a VPS, in a container, or on an unattended gateway may not be able to receive the OAuth callback. Their guides cover this case in **Remote or headless: Bearer**.
 
 ## API key compatibility
 
-Developer API keys remain available for direct Open API integrations, CI, scripts, service accounts, and MCP clients that do not support OAuth. For clients that support the common `mcpServers` JSON shape, use:
+Developer API keys remain available for direct Open API integrations, CI, scripts, service accounts, and MCP clients that do not support OAuth. Personal agents use browser OAuth. For clients that support the common `mcpServers` JSON shape, use:
 
 ```json
 {
@@ -119,14 +107,13 @@ Developer API keys remain available for direct Open API integrations, CI, script
 
 ## Setup guides
 
-- [Grok Bot](/guides/mcp/grok-bot)
 - [Muse](/guides/mcp/muse)
-- [Hermes](/guides/mcp/hermes)
+- [ChatGPT](/guides/mcp/chatgpt)
+- [Gemini](/guides/mcp/gemini)
+- [Grok](/guides/mcp/grok)
 - [OpenClaw](/guides/mcp/openclaw)
-- [ChatGPT & Codex](/guides/mcp/codex)
-- [Claude Desktop](/guides/mcp/claude-desktop)
-- [Claude Code](/guides/mcp/claude-code)
-- [Cursor](/guides/mcp/cursor)
+- [Hermes](/guides/mcp/hermes)
+- [Claude](/guides/mcp/claude)
 - [Generic client](/guides/mcp/generic-client)
 
 After setup, ask your agent: **“Use portfobit to list the account connectors I can connect.”** A successful response proves the MCP server can authenticate and reach Portfobit.

@@ -52,11 +52,11 @@ These examples were observed in December 2026. Hosts change often, so confirm ag
 
 | Host | What it offers | Approach |
 | --- | --- | --- |
-| Muse | Hooks run a script first and start the agent only when the script's condition is met. | Script first |
-| Hermes | Cron jobs can run a script before the agent and skip the turn when it reports nothing new. | Script first |
-| GrokBot | Scheduled tasks start the agent on every run. A cron job you add inside its cloud computer may stop after a restart, so do not rely on it. A webhook needs another service to call it. | Scheduled turn |
-| ChatGPT Dots | Scheduled tasks start the agent on every run. If you cannot add the Portfobit MCP server directly, call its tools through a command-line MCP client. | Scheduled turn |
-| Claude Duet | Scheduled tasks start the agent on every run. The user adds the Portfobit connection manually before you schedule anything. | Scheduled turn |
+| [Muse](/guides/mcp/muse) | Hooks run a script first and start the agent only when the script's condition is met. | Script first |
+| [Hermes](/guides/mcp/hermes) | Cron jobs can run a script before the agent and skip the turn when it reports nothing new. | Script first |
+| [Grok Bot](/guides/mcp/grok#grok-bot) | Scheduled tasks start the agent on every run. A cron job you add inside its cloud computer may stop after a restart, so do not rely on it. A webhook needs another service to call it. | Scheduled turn |
+| [ChatGPT Dots](/guides/mcp/chatgpt#dots) | Scheduled tasks start the agent on every run. If you cannot add the Portfobit MCP server directly, call its tools through a command-line MCP client. | Scheduled turn |
+| [Claude Duet](/guides/mcp/claude#claude-duet-and-claude-desktop-chat) | Scheduled tasks start the agent on every run. The user adds the Portfobit connection manually before you schedule anything. | Scheduled turn |
 </Accordion>
 
 Whichever approach you use:

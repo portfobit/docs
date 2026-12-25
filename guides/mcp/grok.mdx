@@ -1,0 +1,128 @@
+---
+title: Grok
+description: Set up Portfobit in Grok Bot or Grok Build (formerly Cursor), on desktop or in the terminal.
+---
+
+import ForAgents from '/snippets/agent-setup/for-agents.mdx';
+import SignIn from '/snippets/agent-setup/sign-in.mdx';
+import Verify from '/snippets/agent-setup/verify.mdx';
+import FirstAccount from '/snippets/agent-setup/first-account.mdx';
+import Finish from '/snippets/agent-setup/finish.mdx';
+
+This guide covers the Grok products that can use Portfobit: the Grok Bot personal agent and Grok Build (formerly Cursor), on desktop and in the terminal. By the end, Portfobit is installed and authorized, your first exchange account is connected, and you have decided whether to receive account events.
+
+## For agents
+
+Identify which Grok product you are running in from [Choose your product](#choose-your-product), and follow only that product's section. If you cannot tell, ask the user. Connect with the plugin first. Use a custom remote MCP connection only when the plugin cannot be installed in your environment, and tell the user why.
+
+<ForAgents />
+
+## Choose your product
+
+| Product | Type | How it connects | Section |
+| --- | --- | --- | --- |
+| Grok Bot | Personal agent | Plugin, or custom remote MCP | [Grok Bot](#grok-bot) |
+| Grok Build Desktop (formerly Cursor) | Coding agent | Plugin | [Grok Build Desktop](#grok-build-desktop) |
+| Grok Build CLI | Coding agent | Plugin | [Grok Build CLI](#grok-build-cli) |
+
+The [Portfobit plugin](https://github.com/portfobit/portfobit-plugin) includes Grok Build plugin metadata (`.cursor-plugin/`) and an Agent Plugins manifest, with the shared skills and one remote MCP connection.
+
+## Grok Bot
+
+### Install the plugin
+
+Install the plugin from `https://github.com/portfobit/portfobit-plugin` with Grok Bot's supported plugin installer, and complete any confirmation it asks for. Do not invent an install command your Grok Bot does not offer.
+
+### Add a custom remote MCP connection
+
+If plugin installation is unavailable, add a custom MCP server instead:
+
+| Setting | Value |
+| --- | --- |
+| Name | `portfobit` |
+| Transport | Remote HTTPS |
+| URL | `https://mcp.portfobit.com/v1/mcp` |
+| Authorization | Browser OAuth |
+
+## Grok Build Desktop
+
+### Install the plugin
+
+1. Open **Customize** in the sidebar.
+2. If it offers adding a plugin from a GitHub repository, enter `https://github.com/portfobit/portfobit-plugin` and install **Portfobit**.
+3. To sign in, open the MCP settings in **Customize** and connect `portfobit`.
+
+### Manual Remote MCP setup
+
+Use this only if you cannot install the plugin. Add Portfobit to `~/.cursor/mcp.json` for every project, or to `.cursor/mcp.json` in one project:
+
+```json
+{
+  "mcpServers": {
+    "portfobit": {
+      "url": "https://mcp.portfobit.com/v1/mcp"
+    }
+  }
+}
+```
+
+Then connect `portfobit` from the MCP settings. Do not add an `Authorization` header.
+
+## Grok Build CLI
+
+The terminal version is the Grok Build Terminal UI, started with `grok`.
+
+### Install the plugin
+
+```bash
+grok plugin install portfobit/portfobit-plugin --trust
+```
+
+`--trust` confirms that you accept installing a plugin from this repository. Start a new `grok` session so the plugin loads, then check it with `grok plugin list`. To sign in, run `/mcps`, select `portfobit`, and press `i` to authenticate.
+
+Grok Build also reads plugins installed for Claude Code on the same computer. If Portfobit is already installed there, do not install it again.
+
+### Manual Remote MCP setup
+
+Use this only if you cannot install the plugin:
+
+```bash
+grok mcp add --transport http portfobit https://mcp.portfobit.com/v1/mcp
+```
+
+The browser authorization starts on first use. The terminal also reads `~/.cursor/mcp.json`, so check `/mcps` for an existing `portfobit` server before adding another.
+
+## Sign in and authorize
+
+<SignIn />
+
+## Verify the connection
+
+<Verify />
+
+## Connect your first exchange account
+
+<FirstAccount />
+
+## Receive account events
+
+With an active Plus or Pro plan and the `event:read` permission, your agent can react when an order fills or a position is auto-deleveraged or liquidated. Ask the user whether they want this, and follow [Poll for events and wake your agent](/guides/poll-events-and-wake-agent).
+
+- **Grok Bot:** scheduled tasks start the agent and use the model on every run. A cron job you add inside its cloud computer may stop after a restart, so do not rely on it. Agree on an interval with the user.
+- **Grok Build:** events are optional for coding work. Set them up only if the user wants alerts and the host can run scheduled tasks.
+
+## Finish
+
+<Finish />
+
+## Update and uninstall
+
+- **Grok Bot:** update or remove Portfobit with Grok Bot's plugin or MCP controls.
+- **Grok Build Desktop:** turn off or remove Portfobit in **Customize**.
+- **Grok Build CLI:** update with `grok plugin update portfobit`, and uninstall with `grok plugin remove portfobit`. Remove a manual server with `grok mcp remove portfobit`.
+- Uninstalling does not revoke the authorization. Revoke it in Portfobit under **Dashboard → Agents**.
+
+## Notes
+
+- Do not add a static `Authorization` header to an OAuth connection.
+- Never paste exchange credentials, OAuth tokens, or trading OTPs into the chat.

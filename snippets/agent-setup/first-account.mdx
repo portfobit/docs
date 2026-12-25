@@ -1,0 +1,10 @@
+Installing and authorizing do not connect an exchange account. Continue with these steps; [Connect Your First Account](/guides/connect-your-first-account) has the full details for each one.
+
+1. Ask which exchange the user wants to connect and what to name the account.
+2. Call `list_account_connectors`, pick the matching connector, and read its required credential fields instead of guessing them.
+3. Explain the two ways to enter credentials and let the user choose:
+   - **AI-assisted through MCP:** you call `create_account_connection` with the credentials. This needs `account:write`, and the credentials pass through the conversation.
+   - **Website entry:** the user enters the credentials in **Dashboard → Accounts → Add Account**, which keeps them out of the conversation.
+4. Explain how to create the exchange API key: the key type, read permissions, trading permissions only if wanted, withdrawals disabled, and IP allowlisting with the addresses from `list_service_egress_ips`.
+5. Create the connection with the method the user chose.
+6. Check the first sync, then show the account's balances or positions. Creating a connection alone does not prove that the exchange accepted the credentials.
